@@ -1,17 +1,29 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import BackLink from '@/components/layout/BackLink';
 import { useAnalyticsStore } from '@/stores/analyticsStore';
+import { apiFetch } from '@/lib/api';
 import {
   BarChart3,
   Users,
   Target,
   Clock,
-  Award,
   AlertTriangle,
   TrendingUp,
   Filter,
+  Database,
 } from 'lucide-react';
+
+interface DbResumen {
+  totalUsuarios: number;
+  usuariosActivos: number;
+  totalTematicas: number;
+  totalRadiografias: number;
+  totalHotspots: number;
+  totalEvaluaciones: number;
+  totalPreguntas: number;
+}
 
 export default function AnaliticasPage() {
   const {
@@ -22,6 +34,14 @@ export default function AnaliticasPage() {
     setTematicaSeleccionada,
     getMetricasFiltradas,
   } = useAnalyticsStore();
+
+  const [dbResumen, setDbResumen] = useState<DbResumen | null>(null);
+
+  useEffect(() => {
+    apiFetch<DbResumen>('/api/analiticas/resumen')
+      .then(setDbResumen)
+      .catch(() => {});
+  }, []);
 
   const metricas = getMetricasFiltradas();
 
@@ -41,9 +61,9 @@ export default function AnaliticasPage() {
           >
             Tablero Analítico RX DentoMax
           </p>
-          <h1 className="text-3xl font-bold text-white">Métricas de Aprendizaje XR</h1>
+          <h1 className="text-3xl font-bold text-white">Métricas de Aprendizaje RX</h1>
           <p className="text-gray-400 text-sm mt-1">
-            Seguimiento de interacciones en visores XR, precisión de hotspots anatómicos y autoevaluaciones.
+            Seguimiento de interacciones en visores RX, precisión de hotspots anatómicos y autoevaluaciones.
           </p>
         </div>
 
@@ -67,6 +87,27 @@ export default function AnaliticasPage() {
           ))}
         </div>
       </div>
+
+      {/* Estado real en PostgreSQL */}
+      {dbResumen && (
+        <div
+          className="flex flex-wrap items-center gap-4 px-4 py-3 rounded-lg border text-xs"
+          style={{ background: '#141414', borderColor: '#1e1e1e' }}
+        >
+          <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
+            <Database size={14} /> PostgreSQL en vivo:
+          </span>
+          <span className="text-gray-300">{dbResumen.totalUsuarios} usuarios ({dbResumen.usuariosActivos} activos)</span>
+          <span className="text-gray-600">·</span>
+          <span className="text-gray-300">{dbResumen.totalTematicas} temáticas</span>
+          <span className="text-gray-600">·</span>
+          <span className="text-gray-300">{dbResumen.totalRadiografias} radiografías</span>
+          <span className="text-gray-600">·</span>
+          <span className="text-gray-300">{dbResumen.totalHotspots} hotspots</span>
+          <span className="text-gray-600">·</span>
+          <span className="text-gray-300">{dbResumen.totalEvaluaciones} evaluaciones ({dbResumen.totalPreguntas} preguntas)</span>
+        </div>
+      )}
 
       {/* Filtro por temática */}
       <div
@@ -115,7 +156,7 @@ export default function AnaliticasPage() {
           style={{ background: '#141414', borderColor: '#1e1e1e' }}
         >
           <div className="flex items-center justify-between text-gray-400">
-            <span className="text-xs uppercase tracking-wider font-medium">Sesiones XR Completadas</span>
+            <span className="text-xs uppercase tracking-wider font-medium">Sesiones RX Completadas</span>
             <BarChart3 size={16} className="text-blue-400" />
           </div>
           <div className="flex items-baseline gap-2">
@@ -184,7 +225,7 @@ export default function AnaliticasPage() {
         >
           <div className="flex items-center justify-between">
             <h2 className="text-white font-semibold text-sm">Actividad Semanal de Sesiones y Hotspots</h2>
-            <span className="text-xs text-gray-500">Interacciones en visor XR</span>
+            <span className="text-xs text-gray-500">Interacciones en visor RX</span>
           </div>
 
           <div className="h-64 flex items-end gap-3 pt-6 pb-2 px-2 border-b border-neutral-800">
@@ -214,7 +255,7 @@ export default function AnaliticasPage() {
           <div className="flex items-center justify-center gap-6 text-xs text-gray-400 pt-2">
             <div className="flex items-center gap-2">
               <span className="w-3 h-3 rounded" style={{ background: '#C41E3A' }} />
-              Sesiones XR registradas
+              Sesiones RX registradas
             </div>
           </div>
         </div>

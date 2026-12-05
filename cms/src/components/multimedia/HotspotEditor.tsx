@@ -14,20 +14,26 @@ export default function HotspotEditor({ radiografiaId }: HotspotEditorProps) {
 
   const {
     radiografias,
+    isLoading,
     isAddingMode,
     selectedHotspotId,
+    fetchRadiografias,
     toggleAddingMode,
     addHotspot,
     updateHotspot,
     deleteHotspot,
     moveHotspot,
+    commitHotspotPosition,
     setSelectedHotspot,
     setActiveRadiografia,
   } = useHotspotsStore();
 
   useEffect(() => {
     setActiveRadiografia(radiografiaId);
-  }, [radiografiaId, setActiveRadiografia]);
+    if (radiografias.length === 0) {
+      fetchRadiografias();
+    }
+  }, [radiografiaId, setActiveRadiografia, radiografias.length, fetchRadiografias]);
 
   const radiografia = radiografias.find(r => r.id === radiografiaId);
   const selectedHotspot = radiografia?.hotspots.find(h => h.id === selectedHotspotId);
@@ -73,8 +79,15 @@ export default function HotspotEditor({ radiografiaId }: HotspotEditorProps) {
   );
 
   const handleMouseUp = useCallback(() => {
+    if (dragRef.current) {
+      commitHotspotPosition(radiografiaId, dragRef.current.hotspotId);
+    }
     dragRef.current = null;
-  }, []);
+  }, [commitHotspotPosition, radiografiaId]);
+
+  if (isLoading && !radiografia) {
+    return <div className="text-gray-400 text-sm">Cargando radiografía...</div>;
+  }
 
   if (!radiografia) return <div className="text-gray-500">Radiografía no encontrada.</div>;
 
@@ -116,37 +129,42 @@ export default function HotspotEditor({ radiografiaId }: HotspotEditorProps) {
           </span>
         </div>
 
-        {/* Image canvas */}
+        {/* Image canvas: mantiene proporción real de la imagen sin zoom ni recorte */}
         <div
-          ref={containerRef}
-          onClick={handleCanvasClick}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          className="relative w-full rounded-xl overflow-hidden select-none"
+          className="w-full rounded-xl flex items-center justify-center p-2 overflow-hidden"
           style={{
-            background: '#1a1a1a',
+            background: '#0d0d0d',
             border: `2px solid ${isAddingMode ? '#C41E3A' : '#2a2a2a'}`,
-            cursor: isAddingMode ? 'crosshair' : 'default',
-            aspectRatio: '16/9',
           }}
         >
-          {/* Radiograph background */}
           <div
-            className="absolute inset-0 bg-cover bg-center"
+            ref={containerRef}
+            onClick={handleCanvasClick}
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUp}
+            className="relative inline-block max-w-full select-none"
             style={{
-              backgroundImage: `url(${radiografia.url || '/placeholder-xray.svg'})`,
+              cursor: isAddingMode ? 'crosshair' : 'default',
             }}
-          />
-
-          {/* Hotspot pins */}
-          {radiografia.hotspots.map(hotspot => (
-            <HotspotPin
-              key={hotspot.id}
-              hotspot={hotspot}
-              isSelected={hotspot.id === selectedHotspotId}
-              onMouseDown={e => handleHotspotMouseDown(e, hotspot.id)}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={radiografia.url || '/placeholder-xray.svg'}
+              alt={radiografia.titulo}
+              draggable={false}
+              className="block max-h-[70vh] max-w-full w-auto h-auto pointer-events-none select-none"
             />
-          ))}
+
+            {/* Hotspot pins */}
+            {radiografia.hotspots.map(hotspot => (
+              <HotspotPin
+                key={hotspot.id}
+                hotspot={hotspot}
+                isSelected={hotspot.id === selectedHotspotId}
+                onMouseDown={e => handleHotspotMouseDown(e, hotspot.id)}
+              />
+            ))}
+          </div>
         </div>
 
         <p className="text-xs text-gray-600">

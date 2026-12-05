@@ -1,7 +1,8 @@
-// main.dart — Punto de entrada principal de la app DentoMAX
+// main.dart — Punto de entrada principal de la app RX DentoMax
 // App de anatomía radiográfica maxilofacial para alumnos de odontología - Universidad de Talca
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -29,7 +30,7 @@ Future<void> main() async {
   runApp(DentomaxApp(storageService: storageService));
 }
 
-/// Widget raíz de la aplicación DentoMAX.
+/// Widget raíz de la aplicación RX DentoMax.
 /// Configura el árbol de providers y el MaterialApp con GoRouter.
 class DentomaxApp extends StatefulWidget {
   /// Servicio de almacenamiento ya inicializado, pasado desde main().
@@ -44,6 +45,9 @@ class DentomaxApp extends StatefulWidget {
 class _DentomaxAppState extends State<DentomaxApp> {
   late final AuthProvider _authProvider;
 
+  /// Router creado una sola vez para no perder la navegación al reconstruir.
+  late final GoRouter _router;
+
   @override
   void initState() {
     super.initState();
@@ -51,6 +55,7 @@ class _DentomaxAppState extends State<DentomaxApp> {
     _authProvider = AuthProvider(storageService: widget.storageService);
     // Intenta auto-login con el token guardado (si existe)
     _authProvider.tryAutoLogin();
+    _router = createAppRouter(_authProvider);
   }
 
   @override
@@ -82,7 +87,7 @@ class _DentomaxAppState extends State<DentomaxApp> {
           create: (_) => MultimediaProvider(),
         ),
       ],
-      child: _AppRouter(),
+      child: _AppRouter(router: _router),
     );
   }
 }
@@ -90,16 +95,14 @@ class _DentomaxAppState extends State<DentomaxApp> {
 /// Widget interno que construye el MaterialApp.router.
 /// Separado para que GoRouter pueda acceder al AuthProvider via context.
 class _AppRouter extends StatelessWidget {
-  const _AppRouter();
+  final GoRouter router;
+  const _AppRouter({required this.router});
 
   @override
   Widget build(BuildContext context) {
-    // Escucha cambios en AuthProvider para redirigir según estado de auth
-    final authProvider = context.watch<AuthProvider>();
-
     return MaterialApp.router(
       // Metadatos de la app
-      title: 'DentoMAX',
+      title: 'RX DentoMax',
       debugShowCheckedModeBanner: false,
 
       // Tema oscuro dental (fondo #0a0a0a, primario rojo #C41E3A)
@@ -109,7 +112,7 @@ class _AppRouter extends StatelessWidget {
       locale: const Locale('es', 'ES'),
 
       // Router configurado con GoRouter (guard de autenticación incluido)
-      routerConfig: createAppRouter(authProvider),
+      routerConfig: router,
     );
   }
 }

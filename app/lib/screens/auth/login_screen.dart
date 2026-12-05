@@ -1,4 +1,4 @@
-// Pantalla de inicio de sesión de DentoMAX.
+// Pantalla de inicio de sesión de RX DentoMax.
 // Estilo oscuro minimalista, adaptativa web con ancho máximo 420px.
 
 import 'package:flutter/material.dart';
@@ -97,10 +97,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 24),
 
                     // -------------------------------------------------------
-                    // Branding DentoMAX
+                    // Branding RX DentoMax
                     // -------------------------------------------------------
                     Text(
-                      'DentoMAX',
+                      'RX DentoMax',
                       style: const TextStyle(
                         fontSize: 32,
                         fontWeight: FontWeight.bold,
@@ -133,8 +133,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               // Campo email
                               _DarkTextFormField(
                                 controller: _emailCtrl,
-                                label: 'Correo electrónico',
-                                hint: 'ejemplo@utalca.cl',
+                                label: 'Usuario',
+                                hint: 'usuario@utalca.cl',
                                 keyboardType: TextInputType.emailAddress,
                                 enabled: !auth.isLoading,
                                 validator: (v) {
@@ -274,10 +274,10 @@ class _UniversityLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 56,
+      height: 110,
       child: Image.asset(
-        'assets/images/logo.png',
-        height: 56,
+        'assets/images/logo-utalca.png',
+        height: 110,
         fit: BoxFit.contain,
         errorBuilder: (_, __, ___) {
           // Fallback: texto cuando el asset no existe (desarrollo)
@@ -296,7 +296,7 @@ class _UniversityLogo extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Widget reutilizable: TextFormField estilo oscuro del diseño DentoMAX
+// Widget reutilizable: TextFormField estilo oscuro del diseño RX DentoMax
 // ---------------------------------------------------------------------------
 class _DarkTextFormField extends StatelessWidget {
   const _DarkTextFormField({

@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Claves de SharedPreferences
 const String _kToken = 'dentomax_token';
+const String _kUsuario = 'dentomax_usuario';
 const String _kIntroPrefix = 'intro_visto_';
 const String _kProgresoPrefix = 'progreso_';
 
@@ -15,6 +16,11 @@ class StorageService {
   StorageService._internal();
   static final StorageService instance = StorageService._internal();
   factory StorageService() => instance;
+
+  /// Inicializa SharedPreferences antes de arrancar la aplicación.
+  Future<void> init() async {
+    await SharedPreferences.getInstance();
+  }
 
   // ---------------------------------------------------------------------------
   // TOKEN DE SESIÓN
@@ -36,6 +42,25 @@ class StorageService {
   Future<void> clearToken() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_kToken);
+    await prefs.remove(_kUsuario);
+  }
+
+  /// Persiste los datos del usuario autenticado para restaurar la sesión al recargar.
+  Future<void> saveUsuario(Map<String, dynamic> usuarioJson) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kUsuario, jsonEncode(usuarioJson));
+  }
+
+  /// Recupera los datos del usuario persistido, o null si no existe.
+  Future<Map<String, dynamic>?> getUsuario() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kUsuario);
+    if (raw == null) return null;
+    try {
+      return jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
   }
 
   // ---------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 // lib/models/usuario_model.dart
-// Modelo que representa a un usuario autenticado en DentoMax.
+// Modelo que representa a un usuario autenticado en RX DentoMax.
 // Los roles definen las vistas y permisos disponibles en la app.
 
-/// Roles posibles dentro del sistema educativo DentoMax.
+/// Roles posibles dentro del sistema educativo RX DentoMax.
 enum Rol {
   /// Estudiante de odontología — acceso a contenido y evaluaciones.
   alumno,
@@ -28,7 +28,7 @@ extension RolExtension on Rol {
   }
 }
 
-/// Representa a un usuario de la plataforma DentoMax.
+/// Representa a un usuario de la plataforma RX DentoMax.
 class Usuario {
   /// Identificador único (UUID del backend).
   final String id;

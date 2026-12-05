@@ -1,4 +1,4 @@
-// Pantalla de registro de nuevos usuarios para DentoMAX.
+// Pantalla de registro de nuevos usuarios para RX DentoMax.
 // Mismo estilo oscuro minimalista que LoginScreen.
 
 import 'package:flutter/material.dart';
@@ -99,7 +99,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
                     SizedBox(
                       height: 48,
                       child: Image.asset(
-                        'assets/images/logo.png',
+                        'assets/images/logo-utalca.png',
                         height: 48,
                         fit: BoxFit.contain,
                         errorBuilder: (_, __, ___) => Text(
@@ -111,10 +111,10 @@ class _RegistroScreenState extends State<RegistroScreen> {
                     const SizedBox(height: 20),
 
                     // -------------------------------------------------------
-                    // Branding DentoMAX
+                    // Branding RX DentoMax
                     // -------------------------------------------------------
                     const Text(
-                      'DentoMAX',
+                      'RX DentoMax',
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.bold,

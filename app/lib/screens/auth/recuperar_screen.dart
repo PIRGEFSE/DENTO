@@ -1,8 +1,9 @@
-// Pantalla de recuperación de contraseña para DentoMAX.
+// Pantalla de recuperación de contraseña para RX DentoMax.
 // Comportamiento mock: siempre muestra éxito tras 1 segundo de espera.
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:dentomax_app/services/api_service.dart';
 
 // ---------------------------------------------------------------------------
 // Colores del tema oscuro
@@ -37,21 +38,32 @@ class _RecuperarScreenState extends State<RecuperarScreen> {
   }
 
   // -------------------------------------------------------------------------
-  // Acción: enviar instrucciones (mock — siempre éxito tras 1 segundo)
+  // Acción: solicitar recuperación contra FastAPI (/api/auth/recuperar)
   // -------------------------------------------------------------------------
   Future<void> _handleEnviar() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
-    // Simular latencia de red
-    await Future.delayed(const Duration(seconds: 1));
-
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-        _emailSent = true; // pantalla de confirmación
-      });
+    try {
+      await ApiService().recuperarPassword(_emailCtrl.text.trim());
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _emailSent = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: _kPrimary,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     }
   }
 
@@ -93,9 +105,9 @@ class _RecuperarScreenState extends State<RecuperarScreen> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Branding DentoMAX
+        // Branding RX DentoMax
         const Text(
-          'DentoMAX',
+          'RX DentoMax',
           style: TextStyle(
             fontSize: 28,
             fontWeight: FontWeight.bold,
