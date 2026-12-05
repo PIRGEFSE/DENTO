@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -7,7 +8,7 @@ import { useTematicasStore } from '@/stores/tematicasStore';
 import BackLink from '@/components/layout/BackLink';
 
 const schema = z.object({
-  nombre: z.string().min(3, 'El nombre debe tener al menos 3 caracteres').max(100),
+  nombre: z.string().min(3, 'El nombre debe tener al menos 3 caracteres').max(200),
   descripcionBreve: z.string().optional(),
   ordenAparicion: z.coerce.number().int().min(1, 'El orden debe ser al menos 1'),
   tituloBloque: z.string().min(3, 'Requerido (mínimo 3 caracteres)'),
@@ -36,6 +37,7 @@ function FieldError({ message }: { message?: string }) {
 export default function NuevaTematicaPage() {
   const router = useRouter();
   const { addTematica } = useTematicasStore();
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const {
     register,
@@ -47,23 +49,35 @@ export default function NuevaTematicaPage() {
   });
 
   const onSubmit = async (data: FormData) => {
-    await new Promise(r => setTimeout(r, 500));
-    addTematica({
-      nombre: data.nombre,
-      descripcionBreve: data.descripcionBreve,
-      ordenAparicion: data.ordenAparicion,
-      informacion: {
-        tituloBloque: data.tituloBloque,
-        contenidoEducativo: data.contenidoEducativo,
-      },
-    });
-    router.push('/dashboard/tematicas');
+    setServerError(null);
+    try {
+      await addTematica({
+        nombre: data.nombre,
+        descripcionBreve: data.descripcionBreve,
+        ordenAparicion: data.ordenAparicion,
+        informacion: {
+          tituloBloque: data.tituloBloque,
+          contenidoEducativo: data.contenidoEducativo,
+        },
+      });
+      router.push('/dashboard/tematicas');
+    } catch (err) {
+      setServerError(
+        err instanceof Error ? err.message : 'Error al guardar la temática.'
+      );
+    }
   };
 
   return (
     <div className="max-w-2xl mx-auto">
       <BackLink href="/dashboard/tematicas" />
       <h1 className="text-3xl font-bold text-white mb-8">Nueva Temática</h1>
+
+      {serverError && (
+        <div className="mb-6 p-3 rounded-lg bg-red-900/20 border border-red-800/40 text-red-400 text-xs">
+          {serverError}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         {/* Atributos de Temática */}

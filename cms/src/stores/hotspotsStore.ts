@@ -1,82 +1,129 @@
 import { create } from 'zustand';
 import type { Hotspot, Radiografia } from '@/types';
-
-const HOTSPOT_COLORS = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899'];
-
-const MOCK_RADIOGRAFIAS: Radiografia[] = [
-  {
-    id: '1',
-    tematicaId: '1',
-    titulo: 'Radiografía Periapical Molar Superior',
-    url: '/placeholder-xray.svg',
-    tipo: 'periapical',
-    hotspots: [
-      { id: 'h1', x: 30, y: 40, etiqueta: 'Conducto Radicular', descripcion: 'Canal principal del diente', color: '#EF4444' },
-      { id: 'h2', x: 60, y: 55, etiqueta: 'Ápice Dental', descripcion: 'Punta de la raíz', color: '#3B82F6' },
-      { id: 'h3', x: 45, y: 25, etiqueta: 'Corona', descripcion: 'Parte visible del diente', color: '#10B981' },
-    ],
-  },
-  {
-    id: '2',
-    tematicaId: '2',
-    titulo: 'Panorámica Completa',
-    url: '/placeholder-xray.svg',
-    tipo: 'panoramica',
-    hotspots: [],
-  },
-];
+import { apiFetch } from '@/lib/api';
 
 interface HotspotsState {
   radiografias: Radiografia[];
+  isLoading: boolean;
   activeRadiografiaId: string | null;
   selectedHotspotId: string | null;
   isDragging: boolean;
   isAddingMode: boolean;
 
+  fetchRadiografias: () => Promise<void>;
   setActiveRadiografia: (id: string) => void;
   setSelectedHotspot: (id: string | null) => void;
   setIsDragging: (v: boolean) => void;
   toggleAddingMode: () => void;
 
-  // Agrega una nueva radiografía (creada desde el formulario de Nueva Multimedia)
   addRadiografia: (radiografia: Radiografia) => void;
+  createRadiografia: (payload: {
+    tematica_id: number;
+    titulo: string;
+    url_imagen: string;
+  }) => Promise<Radiografia>;
+  updateRadiografia: (
+    id: string,
+    payload: { titulo?: string; tematica_id?: number }
+  ) => Promise<Radiografia>;
+  deleteRadiografia: (id: string) => Promise<void>;
 
-  addHotspot: (radiografiaId: string, x: number, y: number) => Hotspot;
-  updateHotspot: (radiografiaId: string, hotspotId: string, data: Partial<Hotspot>) => void;
-  deleteHotspot: (radiografiaId: string, hotspotId: string) => void;
-  moveHotspot: (radiografiaId: string, hotspotId: string, x: number, y: number) => void;
+  addHotspot: (radiografiaId: string, x: number, y: number) => Promise<Hotspot>;
+  updateHotspot: (
+    radiografiaId: string,
+    hotspotId: string,
+    data: Partial<Hotspot>
+  ) => Promise<void>;
+  deleteHotspot: (radiografiaId: string, hotspotId: string) => Promise<void>;
+  moveHotspot: (
+    radiografiaId: string,
+    hotspotId: string,
+    x: number,
+    y: number
+  ) => void;
+  commitHotspotPosition: (
+    radiografiaId: string,
+    hotspotId: string
+  ) => Promise<void>;
 
   getActiveRadiografia: () => Radiografia | undefined;
   getSelectedHotspot: () => Hotspot | undefined;
 }
 
 export const useHotspotsStore = create<HotspotsState>((set, get) => ({
-  radiografias: MOCK_RADIOGRAFIAS,
+  radiografias: [],
+  isLoading: false,
   activeRadiografiaId: null,
   selectedHotspotId: null,
   isDragging: false,
   isAddingMode: false,
 
-  setActiveRadiografia: (id) => set({ activeRadiografiaId: id, selectedHotspotId: null }),
+  fetchRadiografias: async () => {
+    set({ isLoading: true });
+    try {
+      const items = await apiFetch<Radiografia[]>('/api/radiografias');
+      set({ radiografias: items, isLoading: false });
+    } catch {
+      set({ isLoading: false });
+    }
+  },
+
+  setActiveRadiografia: (id) =>
+    set({ activeRadiografiaId: id, selectedHotspotId: null }),
   setSelectedHotspot: (id) => set({ selectedHotspotId: id }),
   setIsDragging: (v) => set({ isDragging: v }),
-  toggleAddingMode: () => set(s => ({ isAddingMode: !s.isAddingMode, selectedHotspotId: null })),
+  toggleAddingMode: () =>
+    set((s) => ({ isAddingMode: !s.isAddingMode, selectedHotspotId: null })),
 
-  // Inserta la nueva radiografía al inicio de la lista para que aparezca primero
   addRadiografia: (radiografia) =>
-    set(state => ({ radiografias: [radiografia, ...state.radiografias] })),
+    set((state) => ({
+      radiografias: [radiografia, ...state.radiografias],
+    })),
 
-  addHotspot: (radiografiaId, x, y) => {
-    const hs: Hotspot = {
-      id: Date.now().toString(),
-      x,
-      y,
-      etiqueta: 'Nuevo Hotspot',
-      descripcion: '',
-      color: HOTSPOT_COLORS[Math.floor(Math.random() * HOTSPOT_COLORS.length)],
-    };
-    set(state => ({
-      radiografias: state.radiografias.map(r =>
+  createRadiografia: async (payload) => {
+    const created = await apiFetch<Radiografia>('/api/radiografias', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    set((state) => ({
+      radiografias: [created, ...state.radiografias],
+    }));
+    return created;
+  },
+
+  updateRadiografia: async (id, payload) => {
+    const updated = await apiFetch<Radiografia>(`/api/radiografias/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    set((state) => ({
+      radiografias: state.radiografias.map((r) => (r.id === id ? updated : r)),
+    }));
+    return updated;
+  },
+
+  deleteRadiografia: async (id) => {
+    await apiFetch(`/api/radiografias/${id}`, { method: 'DELETE' });
+    set((state) => ({
+      radiografias: state.radiografias.filter((r) => r.id !== id),
+    }));
+  },
+
+  addHotspot: async (radiografiaId, x, y) => {
+    const hs = await apiFetch<Hotspot>(
+      `/api/radiografias/${radiografiaId}/hotspots`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          nombre: 'Nuevo Hotspot',
+          descripcion: '',
+          coord_x: Number(x.toFixed(4)),
+          coord_y: Number(y.toFixed(4)),
+        }),
+      }
+    );
+    set((state) => ({
+      radiografias: state.radiografias.map((r) =>
         r.id === radiografiaId ? { ...r, hotspots: [...r.hotspots, hs] } : r
       ),
       selectedHotspotId: hs.id,
@@ -84,36 +131,83 @@ export const useHotspotsStore = create<HotspotsState>((set, get) => ({
     }));
     return hs;
   },
-  updateHotspot: (radiografiaId, hotspotId, data) => set(state => ({
-    radiografias: state.radiografias.map(r =>
-      r.id === radiografiaId
-        ? { ...r, hotspots: r.hotspots.map(h => h.id === hotspotId ? { ...h, ...data } : h) }
-        : r
-    ),
-  })),
-  deleteHotspot: (radiografiaId, hotspotId) => set(state => ({
-    radiografias: state.radiografias.map(r =>
-      r.id === radiografiaId
-        ? { ...r, hotspots: r.hotspots.filter(h => h.id !== hotspotId) }
-        : r
-    ),
-    selectedHotspotId: null,
-  })),
-  moveHotspot: (radiografiaId, hotspotId, x, y) => set(state => ({
-    radiografias: state.radiografias.map(r =>
-      r.id === radiografiaId
-        ? { ...r, hotspots: r.hotspots.map(h => h.id === hotspotId ? { ...h, x, y } : h) }
-        : r
-    ),
-  })),
+
+  updateHotspot: async (radiografiaId, hotspotId, data) => {
+    // Actualización optimista local
+    set((state) => ({
+      radiografias: state.radiografias.map((r) =>
+        r.id === radiografiaId
+          ? {
+              ...r,
+              hotspots: r.hotspots.map((h) =>
+                h.id === hotspotId ? { ...h, ...data } : h
+              ),
+            }
+          : r
+      ),
+    }));
+
+    const payload: Record<string, unknown> = {};
+    if (data.etiqueta !== undefined) payload.nombre = data.etiqueta;
+    if (data.descripcion !== undefined) payload.descripcion = data.descripcion;
+    if (data.x !== undefined) payload.coord_x = Number(data.x.toFixed(4));
+    if (data.y !== undefined) payload.coord_y = Number(data.y.toFixed(4));
+
+    if (Object.keys(payload).length > 0) {
+      await apiFetch(`/api/hotspots/${hotspotId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+    }
+  },
+
+  deleteHotspot: async (radiografiaId, hotspotId) => {
+    await apiFetch(`/api/hotspots/${hotspotId}`, { method: 'DELETE' });
+    set((state) => ({
+      radiografias: state.radiografias.map((r) =>
+        r.id === radiografiaId
+          ? { ...r, hotspots: r.hotspots.filter((h) => h.id !== hotspotId) }
+          : r
+      ),
+      selectedHotspotId: null,
+    }));
+  },
+
+  moveHotspot: (radiografiaId, hotspotId, x, y) =>
+    set((state) => ({
+      radiografias: state.radiografias.map((r) =>
+        r.id === radiografiaId
+          ? {
+              ...r,
+              hotspots: r.hotspots.map((h) =>
+                h.id === hotspotId ? { ...h, x, y } : h
+              ),
+            }
+          : r
+      ),
+    })),
+
+  commitHotspotPosition: async (radiografiaId, hotspotId) => {
+    const rad = get().radiografias.find((r) => r.id === radiografiaId);
+    const hs = rad?.hotspots.find((h) => h.id === hotspotId);
+    if (!hs) return;
+    await apiFetch(`/api/hotspots/${hotspotId}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        coord_x: Number(hs.x.toFixed(4)),
+        coord_y: Number(hs.y.toFixed(4)),
+      }),
+    });
+  },
+
   getActiveRadiografia: () => {
     const { radiografias, activeRadiografiaId } = get();
-    return radiografias.find(r => r.id === activeRadiografiaId);
+    return radiografias.find((r) => r.id === activeRadiografiaId);
   },
+
   getSelectedHotspot: () => {
     const { radiografias, activeRadiografiaId, selectedHotspotId } = get();
-    const r = radiografias.find(r => r.id === activeRadiografiaId);
-    return r?.hotspots.find(h => h.id === selectedHotspotId);
+    const r = radiografias.find((r) => r.id === activeRadiografiaId);
+    return r?.hotspots.find((h) => h.id === selectedHotspotId);
   },
 }));
-

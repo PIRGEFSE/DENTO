@@ -6,6 +6,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:dentomax_app/providers/auth_provider.dart';
+import 'package:dentomax_app/providers/contenido_provider.dart';
+import 'package:dentomax_app/providers/multimedia_provider.dart';
 import 'package:dentomax_app/screens/home/home_tab.dart';
 import 'package:dentomax_app/screens/tematicas/tematicas_screen.dart';
 import 'package:dentomax_app/screens/multimedia/multimedia_screen.dart';
@@ -23,7 +25,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late int _selectedIndex;
 
   /// Lista de destinos de navegación (label + ícono)
@@ -62,13 +64,40 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _selectedIndex = widget.initialIndex;
+    // Escucha eventos de ciclo de vida (iOS / Android / Web)
+    WidgetsBinding.instance.addObserver(this);
   }
 
-  /// Cambia el tab activo
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Al volver la app a primer plano (iOS/Android), refresca si el TTL venció.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<ContenidoProvider>().refrescarSiNecesario();
+      context.read<MultimediaProvider>().refrescarSiNecesario();
+    }
+  }
+
+  /// Fuerza la actualización inmediata de temáticas, radiografías y videos.
+  Future<void> _refrescarTodo() async {
+    await Future.wait([
+      context.read<ContenidoProvider>().cargarTematicas(silencioso: true),
+      context.read<MultimediaProvider>().cargarVideos(silencioso: true),
+    ]);
+  }
+
+  /// Cambia el tab activo y dispara refresco silencioso si venció el TTL.
   void _onDestinationSelected(int index) {
     setState(() {
       _selectedIndex = index;
     });
+    context.read<ContenidoProvider>().refrescarSiNecesario();
+    context.read<MultimediaProvider>().refrescarSiNecesario();
   }
 
   @override
@@ -154,13 +183,13 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// AppBar compartida: logo "DentoMAX" en rojo + avatar del usuario
+  /// AppBar compartida: logo "RX DentoMax" en rojo + avatar del usuario
   PreferredSizeWidget _buildAppBar(BuildContext context) {
     return AppBar(
       backgroundColor: const Color(0xFF141414),
       elevation: 0,
       title: const Text(
-        'DentoMAX',
+        'RX DentoMax',
         style: TextStyle(
           color: Color(0xFFC41E3A), // rojo primario
           fontWeight: FontWeight.bold,
@@ -169,6 +198,29 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       actions: [
+        // Botón manual de actualización (útil en Flutter Web y móvil)
+        Consumer2<ContenidoProvider, MultimediaProvider>(
+          builder: (context, contenido, multimedia, _) {
+            final actualizando = contenido.isLoading ||
+                contenido.isRefreshing ||
+                multimedia.isLoading ||
+                multimedia.isRefreshing;
+            return IconButton(
+              tooltip: 'Actualizar contenido',
+              onPressed: actualizando ? null : _refrescarTodo,
+              icon: actualizando
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFFC41E3A),
+                      ),
+                    )
+                  : const Icon(Icons.refresh, color: Colors.white70),
+            );
+          },
+        ),
         // Avatar del usuario con inicial del nombre
         Consumer<AuthProvider>(
           builder: (context, auth, _) {

@@ -1,5 +1,5 @@
 // lib/theme/app_theme.dart
-// Definición del tema visual global de DentoMax.
+// Definición del tema visual global de RX DentoMax.
 // Paleta oscura inspirada en entornos de diagnóstico radiográfico (fondos neutros,
 // acento rojo institucional Universidad de Talca).
 
@@ -40,8 +40,16 @@ class AppTheme {
   /// Color de error
   static const Color error = Color(0xFFEF5350);
 
+  // ── Alias de compatibilidad (nombres en inglés usados por algunas pantallas) ──
+  static const Color backgroundColor = fondoPrincipal;
+  static const Color surfaceColor = superficie;
+  static const Color primaryColor = primario;
+
+  /// Alias de [dark] utilizado por main.dart.
+  static ThemeData get darkTheme => dark;
+
   // ── ThemeData completo ────────────────────────────────────────────────────
-  /// Devuelve el [ThemeData] oscuro configurado para DentoMax.
+  /// Devuelve el [ThemeData] oscuro configurado para RX DentoMax.
   static ThemeData get dark {
     final base = ThemeData.dark();
 
@@ -82,7 +90,7 @@ class AppTheme {
       ),
 
       // Cards / paneles
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: superficie,
         elevation: 2,
         shape: RoundedRectangleBorder(

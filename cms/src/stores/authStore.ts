@@ -1,38 +1,40 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { User } from '@/types';
+import { apiFetch } from '@/lib/api';
 
 interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
+  loginError: string | null;
   login: (email: string, password: string) => Promise<boolean>;
   logout: () => void;
 }
-
-// Mock users
-const MOCK_USERS: (User & { password: string })[] = [
-  { id: '1', nombre: 'Administrador', email: 'admin@utalca.cl', rol: 'administrador', password: 'admin123' },
-  { id: '2', nombre: 'Docente Demo', email: 'docente@utalca.cl', rol: 'docente', password: 'docente123' },
-];
 
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       user: null,
       isAuthenticated: false,
+      loginError: null,
       login: async (email, password) => {
-        await new Promise(r => setTimeout(r, 800));
-        const found = MOCK_USERS.find(u => u.email === email && u.password === password);
-        if (found) {
-          const { password: _, ...user } = found;
-          set({ user, isAuthenticated: true });
+        try {
+          set({ loginError: null });
+          const data = await apiFetch<{ user: User }>('/api/auth/login', {
+            method: 'POST',
+            body: JSON.stringify({ email, password }),
+          });
+          set({ user: data.user, isAuthenticated: true, loginError: null });
           return true;
+        } catch (err) {
+          const msg =
+            err instanceof Error ? err.message : 'Error al iniciar sesión.';
+          set({ loginError: msg });
+          return false;
         }
-        return false;
       },
-      logout: () => set({ user: null, isAuthenticated: false }),
+      logout: () => set({ user: null, isAuthenticated: false, loginError: null }),
     }),
     { name: 'dentomax-auth' }
   )
 );
-

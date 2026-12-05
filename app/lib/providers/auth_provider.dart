@@ -11,7 +11,10 @@ import 'package:dentomax_app/services/storage_service.dart';
 /// Debe ser provisto en la raíz del widget tree con [ChangeNotifierProvider].
 class AuthProvider extends ChangeNotifier {
   final ApiService _api = ApiService();
-  final StorageService _storage = StorageService();
+  final StorageService _storage;
+
+  AuthProvider({StorageService? storageService})
+      : _storage = storageService ?? StorageService();
 
   // ---------------------------------------------------------------------------
   // ESTADO
@@ -54,6 +57,7 @@ class AuthProvider extends ChangeNotifier {
       // Construir modelo de usuario
       final usuarioData = data['usuario'] as Map<String, dynamic>;
       usuario = Usuario.fromJson(usuarioData);
+      await _storage.saveUsuario(usuarioData);
 
       _setLoading(false);
       notifyListeners();
@@ -79,6 +83,7 @@ class AuthProvider extends ChangeNotifier {
 
       final usuarioData = data['usuario'] as Map<String, dynamic>;
       usuario = Usuario.fromJson(usuarioData);
+      await _storage.saveUsuario(usuarioData);
 
       _setLoading(false);
       notifyListeners();
@@ -98,15 +103,18 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Intenta restaurar la sesión desde el token guardado.
-  /// Llamar al iniciar la app (en main o en el splash).
+  /// Alias utilizado al iniciar la app en main.dart.
+  Future<void> tryAutoLogin() => tryRestoreSession();
+
+  /// Intenta restaurar la sesión desde el token y usuario guardados.
+  /// Llamar al iniciar la app (en main.dart) para mantener sesión al recargar.
   Future<void> tryRestoreSession() async {
     final token = await _storage.getToken();
-    if (token == null) return;
+    final usuarioData = await _storage.getUsuario();
+    if (token == null || usuarioData == null) return;
 
-    // Con token mock reconstruimos usuario desde storage si lo hubiera;
-    // en producción haríamos GET /api/auth/me con el token.
-    // Por ahora no hay endpoint /me: dejamos sesión sin restaurar silenciosamente.
+    usuario = Usuario.fromJson(usuarioData);
+    notifyListeners();
   }
 
   // ---------------------------------------------------------------------------

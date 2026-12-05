@@ -5,12 +5,13 @@
 // volumen Docker /app/uploads manteniendo su resolución original.
 // Tras guardar, redirige al editor de hotspots de la imagen creada.
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useHotspotsStore } from '@/stores/hotspotsStore';
+import { useTematicasStore } from '@/stores/tematicasStore';
 import BackLink from '@/components/layout/BackLink';
 import { ImageIcon, UploadCloud, X, AlertCircle } from 'lucide-react';
 import type { Radiografia } from '@/types';
@@ -21,7 +22,7 @@ const schema = z.object({
   tipo: z.enum(['periapical', 'panoramica', 'telerradiografia', 'oclusal'], {
     required_error: 'Selecciona el tipo de radiografía',
   }),
-  tematicaId: z.string().optional(),
+  tematicaId: z.string().min(1, 'Debes seleccionar una temática asociada'),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -47,7 +48,12 @@ function FieldError({ message }: { message?: string }) {
 // ── Componente principal ──────────────────────────────────────────────────────
 export default function NuevaMultimediaPage() {
   const router = useRouter();
-  const { addRadiografia } = useHotspotsStore();
+  const { createRadiografia } = useHotspotsStore();
+  const { tematicas, fetchTematicas } = useTematicasStore();
+
+  useEffect(() => {
+    fetchTematicas();
+  }, [fetchTematicas]);
 
   // Estado del archivo seleccionado por el usuario
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -141,14 +147,22 @@ export default function NuevaMultimediaPage() {
         return;
       }
 
-      // Agregar la nueva radiografía al store global (disponible en toda la app)
-      const nueva: Radiografia = json.radiografia;
-      addRadiografia(nueva);
+      // Persistir la radiografía en PostgreSQL vía FastAPI
+      const nuevaUrl: string = json.radiografia.url;
+      const creada = await createRadiografia({
+        tematica_id: Number(data.tematicaId),
+        titulo: data.titulo,
+        url_imagen: nuevaUrl,
+      });
 
       // Redirigir al editor de hotspots de la imagen recién creada
-      router.push(`/dashboard/multimedia/${nueva.id}/hotspots`);
-    } catch {
-      setUploadError('No se pudo conectar con el servidor. Intenta nuevamente.');
+      router.push(`/dashboard/multimedia/${creada.id}/hotspots`);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo conectar con el servidor. Intenta nuevamente.'
+      );
     } finally {
       setIsUploading(false);
     }
@@ -289,15 +303,18 @@ export default function NuevaMultimediaPage() {
             <FieldError message={errors.tipo?.message} />
           </div>
 
-          {/* Temática asociada (opcional) */}
+          {/* Temática asociada */}
           <div>
-            <FieldLabel>ID de Temática (opcional)</FieldLabel>
-            <input
-              {...register('tematicaId')}
-              placeholder="Ej. 1"
-              className={iClass}
-              style={iStyle}
-            />
+            <FieldLabel required>Temática Asociada</FieldLabel>
+            <select {...register('tematicaId')} className={iClass} style={iStyle}>
+              <option value="">Selecciona una temática...</option>
+              {tematicas.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {String(t.ordenAparicion).padStart(2, '0')} · {t.nombre}
+                </option>
+              ))}
+            </select>
+            <FieldError message={errors.tematicaId?.message} />
             <p className="text-xs text-gray-600 mt-1">
               Vincula esta imagen a una temática existente.
             </p>

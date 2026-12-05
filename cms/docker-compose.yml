@@ -1,22 +1,73 @@
 services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dentomax_cms}
+      POSTGRES_USER: ${POSTGRES_USER:-dentomax}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dentomax123}
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dentomax} -d ${POSTGRES_DB:-dentomax_cms}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_PORT:-8001}:8000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dentomax}:${POSTGRES_PASSWORD:-dentomax123}@db:5432/${POSTGRES_DB:-dentomax_cms}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  adminer:
+    image: adminer:latest
+    restart: unless-stopped
+    ports:
+      - "${ADMINER_PORT:-8082}:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+    depends_on:
+      db:
+        condition: service_healthy
+
   cms:
     build: .
+    restart: unless-stopped
     ports:
       - "${CMS_PORT:-3001}:3000"
     environment:
-      - NODE_ENV=production
-      - NEXTAUTH_SECRET=dentomax-secret-key
-      - NEXTAUTH_URL=http://localhost:${CMS_PORT:-3001}
-      # Directorio donde la API guarda los archivos de imagen subidos.
-      # Apunta al punto de montaje del volumen definido abajo.
-      - UPLOADS_DIR=/app/uploads
+      NODE_ENV: production
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-dentomax-secret-key}
+      NEXTAUTH_URL: http://localhost:${CMS_PORT:-3001}
+      NEXT_PUBLIC_API_URL: http://localhost:${BACKEND_PORT:-8001}
+      UPLOADS_DIR: /app/uploads
     volumes:
-      # Volumen nombrado persistente: las imágenes sobreviven reinicios y rebuilds.
-      # Docker lo gestiona en /var/lib/docker/volumes/dentomax_uploads/
-      # La app móvil accede a las imágenes vía HTTP: /uploads/<filename>
-      - dentomax_uploads:/app/uploads
-    restart: unless-stopped
+      - uploads_data:/app/uploads
+    depends_on:
+      - backend
 
-# Declaración del volumen nombrado (persiste entre docker-compose down / up)
+  # App móvil RX DentoMax (Flutter Web) — puerto 8085 en Docker y en el host
+  app:
+    build:
+      context: ../app
+      args:
+        API_URL: http://localhost:${BACKEND_PORT:-8001}/api
+        MEDIA_URL: http://localhost:${CMS_PORT:-3001}
+    restart: unless-stopped
+    ports:
+      - "8085:8085"
+    depends_on:
+      - backend
+
 volumes:
-  dentomax_uploads:
+  pgdata:
+  uploads_data:

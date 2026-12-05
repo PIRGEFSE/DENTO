@@ -34,8 +34,55 @@ class _VisorRadiograficoScreenState extends State<VisorRadiograficoScreen> {
   /// Clave para medir las dimensiones del contenedor de la imagen.
   final GlobalKey _imageContainerKey = GlobalKey();
 
+  /// Proporción real (ancho / alto) de la radiografía cargada, para que los
+  /// hotspots coincidan al píxel con las coordenadas guardadas en el CMS.
+  double? _imageAspectRatio;
+  String? _resolvedImageUrl;
+  ImageStream? _imageStream;
+  ImageStreamListener? _imageListener;
+
+  @override
+  void initState() {
+    super.initState();
+    // Garantiza que la temática de la radiografía esté cargada en el provider.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context
+          .read<ContenidoProvider>()
+          .seleccionarPorRadiografia(widget.radiografiaId);
+    });
+  }
+
+  /// Obtiene las dimensiones naturales de la imagen para fijar su AspectRatio.
+  void _resolverAspectRatio(String url) {
+    if (url.isEmpty || url == _resolvedImageUrl) return;
+    _resolvedImageUrl = url;
+
+    if (_imageStream != null && _imageListener != null) {
+      _imageStream!.removeListener(_imageListener!);
+    }
+
+    final stream = NetworkImage(url).resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener((ImageInfo info, bool _) {
+      final w = info.image.width.toDouble();
+      final h = info.image.height.toDouble();
+      if (w > 0 && h > 0 && mounted) {
+        final ratio = w / h;
+        if (_imageAspectRatio != ratio) {
+          setState(() => _imageAspectRatio = ratio);
+        }
+      }
+    }, onError: (_, __) {});
+
+    _imageStream = stream;
+    _imageListener = listener;
+    stream.addListener(listener);
+  }
+
   @override
   void dispose() {
+    if (_imageStream != null && _imageListener != null) {
+      _imageStream!.removeListener(_imageListener!);
+    }
     _transformController.dispose();
     super.dispose();
   }
@@ -273,6 +320,10 @@ class _VisorRadiograficoScreenState extends State<VisorRadiograficoScreen> {
     Radiografia radiografia, {
     required bool isWeb,
   }) {
+    if (radiografia.url.isNotEmpty) {
+      _resolverAspectRatio(radiografia.url);
+    }
+
     return Container(
       color: Colors.black,
       child: InteractiveViewer(
@@ -281,47 +332,81 @@ class _VisorRadiograficoScreenState extends State<VisorRadiograficoScreen> {
         minScale: 0.5,
         maxScale: 5.0,
         boundaryMargin: const EdgeInsets.all(double.infinity),
-        child: LayoutBuilder(
-          builder: (ctx, constraints) {
-            final double w = constraints.maxWidth;
-            final double h = constraints.maxHeight;
+        child: Center(
+          child: AspectRatio(
+            aspectRatio: _imageAspectRatio ?? (16 / 9),
+            child: LayoutBuilder(
+              builder: (ctx, constraints) {
+                final double w = constraints.maxWidth;
+                final double h = constraints.maxHeight;
 
-            return Stack(
-              children: [
-                // ── Imagen radiográfica ────────────────────────────────────
-                Positioned.fill(
-                  child: radiografia.url.isNotEmpty
-                      ? Image.network(
-                          radiografia.url,
-                          fit: BoxFit.contain,
-                          color: Colors.white.withOpacity(0.92),
-                          colorBlendMode: BlendMode.modulate,
-                          errorBuilder: (_, __, ___) =>
-                              _buildImagenPlaceholder(),
-                        )
-                      : _buildImagenPlaceholder(),
-                ),
-
-                // ── HotspotPin widgets posicionados por % ─────────────────
-                ...radiografia.hotspots.map((hotspot) {
-                  // Convierte x%, y% a posición absoluta dentro del contenedor.
-                  final double left = (hotspot.x / 100) * w - 12;
-                  final double top = (hotspot.y / 100) * h - 12;
-
-                  return Positioned(
-                    left: left.clamp(0, w - 24),
-                    top: top.clamp(0, h - 24),
-                    child: HotspotPin(
-                      hotspot: hotspot,
-                      isSelected: _hotspotSeleccionado?.id == hotspot.id,
-                      onTap: () =>
-                          _seleccionarHotspot(context, hotspot, isWeb),
+                return Stack(
+                  key: _imageContainerKey,
+                  children: [
+                    // ── Imagen radiográfica (ocupa 100% del AspectRatio real) ──
+                    Positioned.fill(
+                      child: radiografia.url.isNotEmpty
+                          ? Image.network(
+                              radiografia.url,
+                              fit: BoxFit.fill,
+                              loadingBuilder: (_, child, progress) =>
+                                  progress == null
+                                      ? child
+                                      : const Center(
+                                          child: CircularProgressIndicator(
+                                              color: Color(0xFFC41E3A)),
+                                        ),
+                              // Si falla, muestra la URL para diagnóstico.
+                              errorBuilder: (_, error, ___) => Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.broken_image_outlined,
+                                          color: Colors.white38, size: 48),
+                                      const SizedBox(height: 12),
+                                      const Text(
+                                        'No se pudo cargar la radiografía',
+                                        style: TextStyle(color: Colors.white70),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      SelectableText(
+                                        radiografia.url,
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                            color: Colors.white38,
+                                            fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          : _buildImagenPlaceholder(),
                     ),
-                  );
-                }),
-              ],
-            );
-          },
+
+                    // ── HotspotPin widgets posicionados sobre el área real ────
+                    ...radiografia.hotspots.map((hotspot) {
+                      final double left = (hotspot.x / 100) * w - 12;
+                      final double top = (hotspot.y / 100) * h - 12;
+
+                      return Positioned(
+                        left: left.clamp(0, w - 24),
+                        top: top.clamp(0, h - 24),
+                        child: HotspotPin(
+                          hotspot: hotspot,
+                          isSelected: _hotspotSeleccionado?.id == hotspot.id,
+                          onTap: () =>
+                              _seleccionarHotspot(context, hotspot, isWeb),
+                        ),
+                      );
+                    }),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
       ),
     );
@@ -402,12 +487,7 @@ class _VisorRadiograficoScreenState extends State<VisorRadiograficoScreen> {
 
   Widget _buildHotspotListItem(
       BuildContext context, Hotspot hotspot, bool isWeb) {
-    final Color color = Color(
-      int.tryParse(
-            hotspot.color.replaceFirst('#', '0xFF'),
-          ) ??
-          0xFFC41E3A,
-    );
+    final Color color = hotspot.flutterColor;
     final bool isSelected = _hotspotSeleccionado?.id == hotspot.id;
 
     return GestureDetector(

@@ -27,7 +27,7 @@ const MODULES = [
   {
     icon: BarChart3,
     title: 'Tablero Analítico',
-    description: 'Métricas de aprendizaje XR, tasa de precisión de hotspots y rendimiento de estudiantes.',
+    description: 'Métricas de aprendizaje RX, tasa de precisión de hotspots y rendimiento de estudiantes.',
     href: '/dashboard/analiticas',
     available: true,
   },

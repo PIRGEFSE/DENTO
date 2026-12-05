@@ -162,7 +162,7 @@ class _QuizScreenState extends State<QuizScreen> {
       children: [
         // Encabezado con total de preguntas.
         _buildEncabezado(),
-        const SizedBox(height(16)),
+        const SizedBox(height: 16),
         // Lista de todas las preguntas.
         for (int i = 0; i < _evaluaciones.length; i++) ...[
           _buildTarjetaPregunta(i),

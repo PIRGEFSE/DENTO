@@ -24,7 +24,8 @@ export default function LoginPage() {
     if (success) {
       router.push('/dashboard');
     } else {
-      setError('Credenciales incorrectas. Verifica tu usuario y contraseña.');
+      const apiErr = useAuthStore.getState().loginError;
+      setError(apiErr || 'Credenciales incorrectas. Verifica tu usuario y contraseña.');
     }
   };
 
