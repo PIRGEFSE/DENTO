@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import BackLink from '@/components/layout/BackLink';
+import SearchToggle, { matchesSearch } from '@/components/ui/SearchToggle';
 import { useTematicasStore } from '@/stores/tematicasStore';
 import { apiFetch } from '@/lib/api';
 import {
@@ -41,6 +42,7 @@ interface EvaluacionDTO {
 export default function EvaluacionesPage() {
   const { tematicas, fetchTematicas } = useTematicasStore();
   const [evaluaciones, setEvaluaciones] = useState<EvaluacionDTO[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -259,6 +261,18 @@ export default function EvaluacionesPage() {
     }
   };
 
+  const evaluacionesFiltradas = evaluaciones.filter((ev) =>
+    matchesSearch(
+      searchQuery,
+      ev.titulo,
+      ev.tematica_nombre,
+      ...ev.preguntas.flatMap((p) => [
+        p.enunciado,
+        ...p.alternativas.map((a) => a.texto),
+      ])
+    )
+  );
+
   const inputClass =
     'w-full px-4 py-2.5 rounded-lg text-white text-sm focus:outline-none focus:ring-1 focus:ring-red-700';
   const inputStyle = { background: '#1e1e1e', border: '1px solid #2a2a2a' };
@@ -279,14 +293,21 @@ export default function EvaluacionesPage() {
             Crea y administra los cuestionarios de autoevaluación y sus preguntas por temática.
           </p>
         </div>
-        <button
-          onClick={openNewEval}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white border transition-colors hover:bg-white hover:text-black shrink-0"
-          style={{ borderColor: '#C41E3A' }}
-        >
-          <Plus size={16} />
-          Nueva Evaluación
-        </button>
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <SearchToggle
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Buscar evaluaciones o preguntas..."
+          />
+          <button
+            onClick={openNewEval}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white border transition-colors hover:bg-white hover:text-black shrink-0"
+            style={{ borderColor: '#C41E3A' }}
+          >
+            <Plus size={16} />
+            Nueva Evaluación
+          </button>
+        </div>
       </div>
 
       {errorMsg && (
@@ -301,7 +322,7 @@ export default function EvaluacionesPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          {evaluaciones.map((ev) => (
+          {evaluacionesFiltradas.map((ev) => (
             <div
               key={ev.id}
               className="rounded-xl border p-6 space-y-4"
@@ -443,18 +464,22 @@ export default function EvaluacionesPage() {
             </div>
           ))}
 
-          {!loading && evaluaciones.length === 0 && (
+          {!loading && evaluacionesFiltradas.length === 0 && (
             <div className="rounded-xl border p-12 text-center space-y-3" style={{ background: '#141414', borderColor: '#1e1e1e' }}>
               <ClipboardList size={36} className="text-gray-600 mx-auto" />
               <p className="text-gray-400 text-sm">
-                No hay evaluaciones registradas en PostgreSQL aún.
+                {searchQuery
+                  ? `No se encontraron evaluaciones para "${searchQuery}".`
+                  : 'No hay evaluaciones registradas en PostgreSQL aún.'}
               </p>
-              <button
-                onClick={openNewEval}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-white text-black"
-              >
-                + Crear primera evaluación
-              </button>
+              {!searchQuery && (
+                <button
+                  onClick={openNewEval}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-white text-black"
+                >
+                  + Crear primera evaluación
+                </button>
+              )}
             </div>
           )}
         </div>

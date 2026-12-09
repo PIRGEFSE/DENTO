@@ -28,6 +28,20 @@ class TematicaUpdate(BaseModel):
     informacion: Optional[InformacionTematicaInput] = None
 
 
+class BloqueContenidoCreate(BaseModel):
+    tematica_id: int
+    titulo: str = Field(..., min_length=2, max_length=200)
+    contenido: str = Field(..., min_length=3)
+    orden: int = Field(default=1, ge=1)
+
+
+class BloqueContenidoUpdate(BaseModel):
+    tematica_id: Optional[int] = None
+    titulo: Optional[str] = Field(default=None, min_length=2, max_length=200)
+    contenido: Optional[str] = Field(default=None, min_length=3)
+    orden: Optional[int] = Field(default=None, ge=1)
+
+
 # --- Radiografías y Hotspots ---
 class RadiografiaCreate(BaseModel):
     tematica_id: int
@@ -117,4 +131,17 @@ class UsuarioUpdate(BaseModel):
     password: Optional[str] = Field(default=None, min_length=4)
     rol_id: Optional[int] = None
     activo: Optional[bool] = None
+
+
+# --- Roles ---
+class RolCreate(BaseModel):
+    nombre: str = Field(..., min_length=2, max_length=50)
+    descripcion: Optional[str] = None
+    permiso_ids: List[int] = Field(default_factory=list)
+
+
+class RolUpdate(BaseModel):
+    nombre: Optional[str] = Field(default=None, min_length=2, max_length=50)
+    descripcion: Optional[str] = None
+    permiso_ids: Optional[List[int]] = None
 
