@@ -157,7 +157,10 @@ INSERT INTO permiso (recurso, accion) VALUES
     ('evaluacion', 'borrado'),
     ('usuario', 'lectura'),
     ('usuario', 'escritura'),
-    ('usuario', 'borrado')
+    ('usuario', 'borrado'),
+    ('multimedia', 'lectura'),
+    ('multimedia', 'escritura'),
+    ('multimedia', 'borrado')
 ON CONFLICT (recurso, accion) DO NOTHING;
 
 -- Asignación de permisos a Administrador (todos)
@@ -172,7 +175,7 @@ INSERT INTO rol_permiso (rol_id, permiso_id)
 SELECT r.id, p.id
 FROM rol r
 JOIN permiso p ON (
-    (p.recurso IN ('tematica', 'evaluacion', 'curso') AND p.accion IN ('lectura', 'escritura', 'borrado'))
+    (p.recurso IN ('tematica', 'evaluacion', 'curso', 'multimedia') AND p.accion IN ('lectura', 'escritura', 'borrado'))
     OR (p.recurso = 'usuario' AND p.accion = 'lectura')
 )
 WHERE r.nombre = 'Docente'
@@ -182,7 +185,7 @@ ON CONFLICT DO NOTHING;
 INSERT INTO rol_permiso (rol_id, permiso_id)
 SELECT r.id, p.id
 FROM rol r
-JOIN permiso p ON p.recurso IN ('tematica', 'evaluacion', 'curso') AND p.accion = 'lectura'
+JOIN permiso p ON p.recurso IN ('tematica', 'evaluacion', 'curso', 'multimedia') AND p.accion = 'lectura'
 WHERE r.nombre = 'Alumno'
 ON CONFLICT DO NOTHING;
 

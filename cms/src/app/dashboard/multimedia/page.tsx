@@ -7,6 +7,7 @@ import { useTematicasStore } from '@/stores/tematicasStore';
 import { useAuthStore } from '@/stores/authStore';
 import { apiFetch } from '@/lib/api';
 import BackLink from '@/components/layout/BackLink';
+import SearchToggle, { matchesSearch } from '@/components/ui/SearchToggle';
 import {
   Crosshair,
   ImageIcon,
@@ -46,6 +47,7 @@ export default function MultimediaPage() {
     user?.rol === 'administrador' || user?.rol === 'docente';
 
   const [tab, setTab] = useState<'radiografias' | 'videos'>('radiografias');
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Estado Videos
   const [videos, setVideos] = useState<VideoItem[]>([]);
@@ -259,6 +261,25 @@ export default function MultimediaPage() {
     }
   };
 
+  const radiografiasFiltradas = radiografias.filter((r) =>
+    matchesSearch(
+      searchQuery,
+      r.titulo,
+      r.tipo,
+      ...r.hotspots.flatMap((h) => [h.etiqueta, h.descripcion])
+    )
+  );
+
+  const videosFiltrados = videos.filter((v) =>
+    matchesSearch(
+      searchQuery,
+      v.titulo,
+      v.url,
+      v.tematica_nombre,
+      v.es_global ? 'global' : ''
+    )
+  );
+
   const inputClass =
     'w-full px-4 py-2.5 rounded-lg text-white text-sm focus:outline-none focus:ring-1 focus:ring-red-700';
   const inputStyle = { background: '#1e1e1e', border: '1px solid #2a2a2a' };
@@ -282,29 +303,40 @@ export default function MultimediaPage() {
           </p>
         </div>
 
-        {isAdminOrDocente && (
-          <div className="flex gap-2 shrink-0">
-            {tab === 'radiografias' ? (
-              <button
-                onClick={() => router.push('/dashboard/multimedia/nueva')}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all hover:opacity-90"
-                style={{ background: '#C41E3A', color: '#ffffff' }}
-              >
-                <Plus size={16} />
-                Nueva Radiografía
-              </button>
-            ) : (
-              <button
-                onClick={openNewVideo}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all hover:opacity-90"
-                style={{ background: '#C41E3A', color: '#ffffff' }}
-              >
-                <Plus size={16} />
-                Nuevo Video
-              </button>
-            )}
-          </div>
-        )}
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <SearchToggle
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder={
+              tab === 'radiografias'
+                ? 'Buscar radiografías o hotspots...'
+                : 'Buscar videos...'
+            }
+          />
+          {isAdminOrDocente && (
+            <>
+              {tab === 'radiografias' ? (
+                <button
+                  onClick={() => router.push('/dashboard/multimedia/nueva')}
+                  className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white border transition-colors hover:bg-white hover:text-black shrink-0"
+                  style={{ borderColor: '#C41E3A' }}
+                >
+                  <Plus size={16} />
+                  Nueva Radiografía
+                </button>
+              ) : (
+                <button
+                  onClick={openNewVideo}
+                  className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white border transition-colors hover:bg-white hover:text-black shrink-0"
+                  style={{ borderColor: '#C41E3A' }}
+                >
+                  <Plus size={16} />
+                  Nuevo Video
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Tabs */}
@@ -321,7 +353,7 @@ export default function MultimediaPage() {
           }`}
         >
           <ImageIcon size={14} />
-          Radiografías ({radiografias.length})
+          Radiografías ({radiografiasFiltradas.length})
         </button>
         <button
           onClick={() => setTab('videos')}
@@ -332,7 +364,7 @@ export default function MultimediaPage() {
           }`}
         >
           <VideoIcon size={14} />
-          Videos ({videos.length})
+          Videos ({videosFiltrados.length})
         </button>
       </div>
 
@@ -350,7 +382,7 @@ export default function MultimediaPage() {
               <Loader2 size={16} className="animate-spin" /> Cargando radiografías...
             </div>
           ) : (
-            radiografias.map((r) => (
+            radiografiasFiltradas.map((r) => (
               <div
                 key={r.id}
                 className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-lg border"
@@ -413,9 +445,11 @@ export default function MultimediaPage() {
             ))
           )}
 
-          {!isLoading && radiografias.length === 0 && (
+          {!isLoading && radiografiasFiltradas.length === 0 && (
             <div className="text-center py-16 text-gray-600 text-sm">
-              No hay radiografías registradas aún.
+              {searchQuery
+                ? `No se encontraron radiografías para "${searchQuery}".`
+                : 'No hay radiografías registradas aún.'}
             </div>
           )}
         </div>
@@ -429,7 +463,7 @@ export default function MultimediaPage() {
               <Loader2 size={16} className="animate-spin" /> Cargando videos...
             </div>
           ) : (
-            videos.map((v) => (
+            videosFiltrados.map((v) => (
               <div
                 key={v.id}
                 className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-lg border"
@@ -486,9 +520,11 @@ export default function MultimediaPage() {
             ))
           )}
 
-          {!loadingVideos && videos.length === 0 && (
+          {!loadingVideos && videosFiltrados.length === 0 && (
             <div className="text-center py-16 text-gray-600 text-sm">
-              No hay videos registrados aún.
+              {searchQuery
+                ? `No se encontraron videos para "${searchQuery}".`
+                : 'No hay videos registrados aún.'}
             </div>
           )}
         </div>

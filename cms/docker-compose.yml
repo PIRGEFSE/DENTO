@@ -24,6 +24,7 @@ services:
       - "${BACKEND_PORT:-8001}:8000"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-dentomax}:${POSTGRES_PASSWORD:-dentomax123}@db:5432/${POSTGRES_DB:-dentomax_cms}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://${PUBLIC_HOST:-localhost}:${CMS_PORT:-3001},http://${PUBLIC_HOST:-localhost}:8085}
     depends_on:
       db:
         condition: service_healthy
@@ -40,15 +41,18 @@ services:
         condition: service_healthy
 
   cms:
-    build: .
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_API_URL: http://${PUBLIC_HOST:-localhost}:${BACKEND_PORT:-8001}
     restart: unless-stopped
     ports:
       - "${CMS_PORT:-3001}:3000"
     environment:
       NODE_ENV: production
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-dentomax-secret-key}
-      NEXTAUTH_URL: http://localhost:${CMS_PORT:-3001}
-      NEXT_PUBLIC_API_URL: http://localhost:${BACKEND_PORT:-8001}
+      NEXTAUTH_URL: http://${PUBLIC_HOST:-localhost}:${CMS_PORT:-3001}
+      NEXT_PUBLIC_API_URL: http://${PUBLIC_HOST:-localhost}:${BACKEND_PORT:-8001}
       UPLOADS_DIR: /app/uploads
     volumes:
       - uploads_data:/app/uploads
@@ -60,8 +64,8 @@ services:
     build:
       context: ../app
       args:
-        API_URL: http://localhost:${BACKEND_PORT:-8001}/api
-        MEDIA_URL: http://localhost:${CMS_PORT:-3001}
+        API_URL: http://${PUBLIC_HOST:-localhost}:${BACKEND_PORT:-8001}/api
+        MEDIA_URL: http://${PUBLIC_HOST:-localhost}:${CMS_PORT:-3001}
     restart: unless-stopped
     ports:
       - "8085:8085"

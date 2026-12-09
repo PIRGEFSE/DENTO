@@ -1,10 +1,15 @@
 import hashlib
+import os
+import re
+import unicodedata
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from psycopg2 import errors as pg_errors
 
 from app.database import get_db_connection
 from app.schemas import (
+    BloqueContenidoCreate,
+    BloqueContenidoUpdate,
     EvaluacionCreate,
     EvaluacionUpdate,
     HotspotCreate,
@@ -14,6 +19,8 @@ from app.schemas import (
     PreguntaUpdate,
     RadiografiaCreate,
     RadiografiaUpdate,
+    RolCreate,
+    RolUpdate,
     TematicaCreate,
     TematicaUpdate,
     UsuarioCreate,
@@ -28,16 +35,23 @@ app = FastAPI(
     version="1.0.0",
 )
 
+default_origins = [
+    "http://localhost:3001",
+    "http://127.0.0.1:3001",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8085",
+    "http://127.0.0.1:8085",
+]
+extra_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3001",
-        "http://127.0.0.1:3001",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:8085",
-        "http://127.0.0.1:8085",
-    ],
+    allow_origins=default_origins + extra_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -155,15 +169,172 @@ def recuperar_password(payload: dict):
 
 
 # =============================================================================
-# Roles y Usuarios
+# Roles, Permisos y Usuarios
 # =============================================================================
+def _fetch_rol_by_id(cur, rol_id: int):
+    cur.execute(
+        """
+        SELECT r.id, r.nombre, r.descripcion, r.creado_en,
+               (SELECT COUNT(*) FROM usuario u WHERE u.rol_id = r.id) AS usuarios_count
+        FROM rol r
+        WHERE r.id = %s;
+        """,
+        (rol_id,),
+    )
+    rol = cur.fetchone()
+    if not rol:
+        return None
+    cur.execute(
+        """
+        SELECT p.id, p.recurso, p.accion
+        FROM permiso p
+        JOIN rol_permiso rp ON rp.permiso_id = p.id
+        WHERE rp.rol_id = %s
+        ORDER BY p.recurso ASC, p.id ASC;
+        """,
+        (rol_id,),
+    )
+    permisos = cur.fetchall()
+    return {
+        "id": rol["id"],
+        "nombre": rol["nombre"],
+        "descripcion": rol["descripcion"] or "",
+        "creado_en": rol["creado_en"].isoformat() if rol["creado_en"] else None,
+        "usuarios_count": rol["usuarios_count"],
+        "permisos": permisos,
+    }
+
+
+@app.get("/api/permisos")
+def list_permisos():
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            # Asegurar que el recurso 'multimedia' exista también en bases de datos ya inicializadas
+            cur.execute(
+                """
+                INSERT INTO permiso (recurso, accion) VALUES
+                    ('multimedia', 'lectura'),
+                    ('multimedia', 'escritura'),
+                    ('multimedia', 'borrado')
+                ON CONFLICT (recurso, accion) DO NOTHING;
+                """
+            )
+            conn.commit()
+            cur.execute(
+                "SELECT id, recurso, accion FROM permiso ORDER BY recurso ASC, id ASC;"
+            )
+            return cur.fetchall()
+    finally:
+        conn.close()
+
+
 @app.get("/api/roles")
 def list_roles():
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, nombre, descripcion, creado_en FROM rol ORDER BY id;")
-            return cur.fetchall()
+            cur.execute("SELECT id FROM rol ORDER BY id ASC;")
+            ids = [row["id"] for row in cur.fetchall()]
+            return [_fetch_rol_by_id(cur, rid) for rid in ids]
+    finally:
+        conn.close()
+
+
+@app.post("/api/roles", status_code=201)
+def create_rol(payload: RolCreate):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO rol (nombre, descripcion)
+                VALUES (%s, %s)
+                RETURNING id;
+                """,
+                (payload.nombre.strip(), payload.descripcion),
+            )
+            new_id = cur.fetchone()["id"]
+            for pid in payload.permiso_ids:
+                cur.execute(
+                    """
+                    INSERT INTO rol_permiso (rol_id, permiso_id)
+                    VALUES (%s, %s)
+                    ON CONFLICT DO NOTHING;
+                    """,
+                    (new_id, pid),
+                )
+            conn.commit()
+            return _fetch_rol_by_id(cur, new_id)
+    except pg_errors.UniqueViolation:
+        conn.rollback()
+        raise HTTPException(status_code=409, detail="Ya existe un rol con ese nombre.")
+    finally:
+        conn.close()
+
+
+@app.put("/api/roles/{rol_id}")
+def update_rol(rol_id: int, payload: RolUpdate):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM rol WHERE id = %s;", (rol_id,))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="Rol no encontrado.")
+
+            fields = []
+            values = []
+            if payload.nombre is not None:
+                fields.append("nombre = %s")
+                values.append(payload.nombre.strip())
+            if payload.descripcion is not None:
+                fields.append("descripcion = %s")
+                values.append(payload.descripcion)
+
+            if fields:
+                values.append(rol_id)
+                cur.execute(
+                    f"UPDATE rol SET {', '.join(fields)} WHERE id = %s;",
+                    tuple(values),
+                )
+
+            if payload.permiso_ids is not None:
+                cur.execute("DELETE FROM rol_permiso WHERE rol_id = %s;", (rol_id,))
+                for pid in payload.permiso_ids:
+                    cur.execute(
+                        """
+                        INSERT INTO rol_permiso (rol_id, permiso_id)
+                        VALUES (%s, %s)
+                        ON CONFLICT DO NOTHING;
+                        """,
+                        (rol_id, pid),
+                    )
+            conn.commit()
+            return _fetch_rol_by_id(cur, rol_id)
+    except pg_errors.UniqueViolation:
+        conn.rollback()
+        raise HTTPException(status_code=409, detail="Ya existe un rol con ese nombre.")
+    finally:
+        conn.close()
+
+
+@app.delete("/api/roles/{rol_id}")
+def delete_rol(rol_id: int):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM rol WHERE id = %s RETURNING id;", (rol_id,))
+            deleted = cur.fetchone()
+            if not deleted:
+                raise HTTPException(status_code=404, detail="Rol no encontrado.")
+            conn.commit()
+            return {"deleted": True, "id": deleted["id"]}
+    except pg_errors.ForeignKeyViolation:
+        conn.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="No se puede eliminar este rol porque tiene usuarios asignados.",
+        )
     finally:
         conn.close()
 
@@ -307,6 +478,28 @@ def delete_usuario(usuario_id: int):
 # =============================================================================
 # Temáticas e Información Educativa
 # =============================================================================
+def _normalize_tematica_name(text: str) -> str:
+    """Normaliza un nombre ignorando mayúsculas/minúsculas, acentos y caracteres especiales."""
+    nfd = unicodedata.normalize("NFD", text.strip().lower())
+    without_accents = "".join(ch for ch in nfd if unicodedata.category(ch) != "Mn")
+    return re.sub(r"[^a-z0-9]+", "", without_accents)
+
+
+def _assert_unique_tematica_name(cur, nombre: str, exclude_id: int | None = None):
+    """Valida unicidad case-insensitive, accent-insensitive y sin caracteres especiales (CU-CMS-01.E1)."""
+    target = _normalize_tematica_name(nombre)
+    if exclude_id is None:
+        cur.execute("SELECT id, nombre FROM tematica;")
+    else:
+        cur.execute("SELECT id, nombre FROM tematica WHERE id <> %s;", (exclude_id,))
+    for row in cur.fetchall():
+        if _normalize_tematica_name(row["nombre"]) == target:
+            raise HTTPException(
+                status_code=409,
+                detail="Restricción (CU-CMS-01.E1): Ya existe una temática con ese nombre.",
+            )
+
+
 def _fetch_tematica_by_id(cur, tematica_id: int):
     cur.execute(
         """
@@ -382,6 +575,7 @@ def create_tematica(payload: TematicaCreate):
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+            _assert_unique_tematica_name(cur, payload.nombre)
             cur.execute(
                 """
                 INSERT INTO tematica (nombre, descripcion, orden_aparicion)
@@ -428,6 +622,7 @@ def update_tematica(tematica_id: int, payload: TematicaUpdate):
             fields = []
             values = []
             if payload.nombre is not None:
+                _assert_unique_tematica_name(cur, payload.nombre, exclude_id=tematica_id)
                 fields.append("nombre = %s")
                 values.append(payload.nombre.strip())
             if payload.descripcionBreve is not None:
@@ -499,6 +694,148 @@ def delete_tematica(tematica_id: int):
                 raise HTTPException(status_code=404, detail="Temática no encontrada.")
             conn.commit()
             return {"deleted": True, "id": str(deleted["id"])}
+    finally:
+        conn.close()
+
+
+# =============================================================================
+# Contenido (Bloques de Información de Temática — informacion_tematica)
+# =============================================================================
+@app.get("/api/informacion-tematica")
+def list_informacion_tematica(tematica_id: int | None = None):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            if tematica_id is not None:
+                cur.execute(
+                    """
+                    SELECT it.id, it.tematica_id, t.nombre AS tematica_nombre,
+                           it.titulo, it.contenido, it.orden, it.creado_en, it.actualizado_en
+                    FROM informacion_tematica it
+                    JOIN tematica t ON t.id = it.tematica_id
+                    WHERE it.tematica_id = %s
+                    ORDER BY it.orden ASC, it.id ASC;
+                    """,
+                    (tematica_id,),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT it.id, it.tematica_id, t.nombre AS tematica_nombre,
+                           it.titulo, it.contenido, it.orden, it.creado_en, it.actualizado_en
+                    FROM informacion_tematica it
+                    JOIN tematica t ON t.id = it.tematica_id
+                    ORDER BY t.orden_aparicion ASC, it.orden ASC, it.id ASC;
+                    """
+                )
+            return cur.fetchall()
+    finally:
+        conn.close()
+
+
+@app.post("/api/informacion-tematica", status_code=201)
+def create_informacion_tematica(payload: BloqueContenidoCreate):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO informacion_tematica (tematica_id, titulo, contenido, orden)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id;
+                """,
+                (
+                    payload.tematica_id,
+                    payload.titulo.strip(),
+                    payload.contenido.strip(),
+                    payload.orden,
+                ),
+            )
+            new_id = cur.fetchone()["id"]
+            conn.commit()
+            cur.execute(
+                """
+                SELECT it.id, it.tematica_id, t.nombre AS tematica_nombre,
+                       it.titulo, it.contenido, it.orden, it.creado_en, it.actualizado_en
+                FROM informacion_tematica it
+                JOIN tematica t ON t.id = it.tematica_id
+                WHERE it.id = %s;
+                """,
+                (new_id,),
+            )
+            return cur.fetchone()
+    except pg_errors.ForeignKeyViolation:
+        conn.rollback()
+        raise HTTPException(status_code=400, detail="El módulo/temática especificado no existe.")
+    finally:
+        conn.close()
+
+
+@app.put("/api/informacion-tematica/{bloque_id}")
+def update_informacion_tematica(bloque_id: int, payload: BloqueContenidoUpdate):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM informacion_tematica WHERE id = %s;", (bloque_id,))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="Bloque de contenido no encontrado.")
+
+            fields = []
+            values = []
+            if payload.tematica_id is not None:
+                fields.append("tematica_id = %s")
+                values.append(payload.tematica_id)
+            if payload.titulo is not None:
+                fields.append("titulo = %s")
+                values.append(payload.titulo.strip())
+            if payload.contenido is not None:
+                fields.append("contenido = %s")
+                values.append(payload.contenido.strip())
+            if payload.orden is not None:
+                fields.append("orden = %s")
+                values.append(payload.orden)
+
+            if fields:
+                fields.append("actualizado_en = CURRENT_TIMESTAMP")
+                values.append(bloque_id)
+                cur.execute(
+                    f"UPDATE informacion_tematica SET {', '.join(fields)} WHERE id = %s;",
+                    tuple(values),
+                )
+                conn.commit()
+
+            cur.execute(
+                """
+                SELECT it.id, it.tematica_id, t.nombre AS tematica_nombre,
+                       it.titulo, it.contenido, it.orden, it.creado_en, it.actualizado_en
+                FROM informacion_tematica it
+                JOIN tematica t ON t.id = it.tematica_id
+                WHERE it.id = %s;
+                """,
+                (bloque_id,),
+            )
+            return cur.fetchone()
+    except pg_errors.ForeignKeyViolation:
+        conn.rollback()
+        raise HTTPException(status_code=400, detail="El módulo/temática especificado no existe.")
+    finally:
+        conn.close()
+
+
+@app.delete("/api/informacion-tematica/{bloque_id}")
+def delete_informacion_tematica(bloque_id: int):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM informacion_tematica WHERE id = %s RETURNING id;",
+                (bloque_id,),
+            )
+            deleted = cur.fetchone()
+            if not deleted:
+                raise HTTPException(status_code=404, detail="Bloque de contenido no encontrado.")
+            conn.commit()
+            return {"deleted": True, "id": deleted["id"]}
     finally:
         conn.close()
 
