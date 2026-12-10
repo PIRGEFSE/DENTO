@@ -386,8 +386,28 @@ class _VisorRadiograficoScreenState extends State<VisorRadiograficoScreen> {
                           : _buildImagenPlaceholder(),
                     ),
 
-                    // ── HotspotPin widgets posicionados sobre el área real ────
+                    // ── Hotspots (puntos y áreas rectangulares) sobre el área real ──
                     ...radiografia.hotspots.map((hotspot) {
+                      if (hotspot.esArea) {
+                        final double left = (hotspot.x / 100) * w;
+                        final double top = (hotspot.y / 100) * h;
+                        final double areaW = (hotspot.ancho / 100) * w;
+                        final double areaH = (hotspot.alto / 100) * h;
+
+                        return Positioned(
+                          left: left.clamp(0, w),
+                          top: top.clamp(0, h),
+                          width: areaW.clamp(12, w),
+                          height: areaH.clamp(12, h),
+                          child: HotspotAreaWidget(
+                            hotspot: hotspot,
+                            isSelected: _hotspotSeleccionado?.id == hotspot.id,
+                            onTap: () =>
+                                _seleccionarHotspot(context, hotspot, isWeb),
+                          ),
+                        );
+                      }
+
                       final double left = (hotspot.x / 100) * w - 12;
                       final double top = (hotspot.y / 100) * h - 12;
 
@@ -505,11 +525,15 @@ class _VisorRadiograficoScreenState extends State<VisorRadiograficoScreen> {
         ),
         child: Row(
           children: [
-            // Indicador de color.
+            // Indicador de color (cuadrado para área, círculo para punto).
             Container(
               width: 10,
               height: 10,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: color,
+                shape: hotspot.esArea ? BoxShape.rectangle : BoxShape.circle,
+                borderRadius: hotspot.esArea ? BorderRadius.circular(2) : null,
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(

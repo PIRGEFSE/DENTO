@@ -50,3 +50,43 @@ class HotspotPin extends StatelessWidget {
     );
   }
 }
+
+/// Área rectangular tocable superpuesta sobre la radiografía (hotspot tipo 'area').
+class HotspotAreaWidget extends StatelessWidget {
+  final Hotspot hotspot;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const HotspotAreaWidget({
+    super.key,
+    required this.hotspot,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = hotspot.flutterColor;
+
+    return Tooltip(
+      message: hotspot.etiqueta,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          decoration: BoxDecoration(
+            color: color.withOpacity(isSelected ? 0.30 : 0.16),
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(
+              color: color,
+              width: isSelected ? 2.5 : 1.8,
+            ),
+            boxShadow: isSelected
+                ? [BoxShadow(color: color.withOpacity(0.55), blurRadius: 10)]
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
+}

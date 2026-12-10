@@ -10,11 +10,20 @@ class Hotspot {
   /// Identificador único del hotspot.
   final String id;
 
-  /// Posición horizontal normalizada [0–100] (porcentaje del ancho de la imagen).
+  /// Posición horizontal normalizada [0–100] (centro si es 'punto', izquierda si es 'area').
   final double x;
 
-  /// Posición vertical normalizada [0–100] (porcentaje del alto de la imagen).
+  /// Posición vertical normalizada [0–100] (centro si es 'punto', arriba si es 'area').
   final double y;
+
+  /// Tipo de hotspot: 'punto' (marcador circular) o 'area' (rectángulo).
+  final String tipo;
+
+  /// Ancho normalizado [0–100] (solo cuando tipo == 'area').
+  final double ancho;
+
+  /// Alto normalizado [0–100] (solo cuando tipo == 'area').
+  final double alto;
 
   /// Etiqueta corta mostrada en el pin sobre la imagen (p. ej. "Cóndilo").
   final String etiqueta;
@@ -30,10 +39,16 @@ class Hotspot {
     required this.id,
     required this.x,
     required this.y,
+    this.tipo = 'punto',
+    this.ancho = 0,
+    this.alto = 0,
     required this.etiqueta,
     required this.descripcion,
     this.color,
   });
+
+  /// Indica si este hotspot representa un área rectangular seleccionable.
+  bool get esArea => tipo == 'area' && ancho > 0 && alto > 0;
 
   // ── Helpers de color ──────────────────────────────────────────────────────
 
@@ -54,11 +69,14 @@ class Hotspot {
   /// Construye un [Hotspot] desde el mapa JSON devuelto por la API/CMS.
   factory Hotspot.fromJson(Map<String, dynamic> json) {
     return Hotspot(
-      id: json['id'] as String,
+      id: json['id'].toString(),
       x: (json['x'] as num).toDouble(),
       y: (json['y'] as num).toDouble(),
-      etiqueta: json['etiqueta'] as String,
-      descripcion: json['descripcion'] as String,
+      tipo: (json['tipo'] as String?) ?? 'punto',
+      ancho: (json['ancho'] as num?)?.toDouble() ?? 0.0,
+      alto: (json['alto'] as num?)?.toDouble() ?? 0.0,
+      etiqueta: (json['etiqueta'] as String?) ?? '',
+      descripcion: (json['descripcion'] as String?) ?? '',
       color: json['color'] as String?,
     );
   }
@@ -68,6 +86,9 @@ class Hotspot {
         'id': id,
         'x': x,
         'y': y,
+        'tipo': tipo,
+        'ancho': ancho,
+        'alto': alto,
         'etiqueta': etiqueta,
         'descripcion': descripcion,
         if (color != null) 'color': color,
