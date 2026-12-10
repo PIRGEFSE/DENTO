@@ -844,6 +844,24 @@ def delete_informacion_tematica(bloque_id: int):
 # Multimedia: Radiografías y Hotspots
 # =============================================================================
 HOTSPOT_COLORS = ["#EF4444", "#F59E0B", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899"]
+_hotspot_schema_ready = False
+
+
+def _ensure_hotspot_schema(cur, conn):
+    """Asegura de forma idempotente las columnas de área/color en bases ya inicializadas."""
+    global _hotspot_schema_ready
+    if _hotspot_schema_ready:
+        return
+    cur.execute(
+        """
+        ALTER TABLE hotspot ADD COLUMN IF NOT EXISTS tipo VARCHAR(20) NOT NULL DEFAULT 'punto';
+        ALTER TABLE hotspot ADD COLUMN IF NOT EXISTS ancho DECIMAL(8, 4) NOT NULL DEFAULT 0;
+        ALTER TABLE hotspot ADD COLUMN IF NOT EXISTS alto DECIMAL(8, 4) NOT NULL DEFAULT 0;
+        ALTER TABLE hotspot ADD COLUMN IF NOT EXISTS color VARCHAR(20);
+        """
+    )
+    conn.commit()
+    _hotspot_schema_ready = True
 
 
 def _format_hotspot(h, idx: int = 0):
@@ -851,9 +869,12 @@ def _format_hotspot(h, idx: int = 0):
         "id": str(h["id"]),
         "x": float(h["coord_x"]),
         "y": float(h["coord_y"]),
+        "tipo": h.get("tipo") or "punto",
+        "ancho": float(h.get("ancho") or 0),
+        "alto": float(h.get("alto") or 0),
         "etiqueta": h["nombre"],
         "descripcion": h["descripcion"] or "",
-        "color": HOTSPOT_COLORS[idx % len(HOTSPOT_COLORS)],
+        "color": h.get("color") or HOTSPOT_COLORS[idx % len(HOTSPOT_COLORS)],
     }
 
 
@@ -873,7 +894,7 @@ def _fetch_radiografia_by_id(cur, rad_id: int):
         return None
     cur.execute(
         """
-        SELECT id, nombre, descripcion, coord_x, coord_y
+        SELECT id, nombre, descripcion, coord_x, coord_y, tipo, ancho, alto, color
         FROM hotspot
         WHERE radiografia_id = %s
         ORDER BY id ASC;
@@ -897,6 +918,7 @@ def list_radiografias():
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+            _ensure_hotspot_schema(cur, conn)
             cur.execute("SELECT id FROM radiografia ORDER BY id DESC;")
             ids = [row["id"] for row in cur.fetchall()]
             return [_fetch_radiografia_by_id(cur, rid) for rid in ids]
@@ -909,6 +931,7 @@ def get_radiografia(rad_id: int):
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+            _ensure_hotspot_schema(cur, conn)
             item = _fetch_radiografia_by_id(cur, rad_id)
             if not item:
                 raise HTTPException(status_code=404, detail="Radiografía no encontrada.")
@@ -922,6 +945,7 @@ def create_radiografia(payload: RadiografiaCreate):
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+            _ensure_hotspot_schema(cur, conn)
             cur.execute(
                 """
                 INSERT INTO radiografia (tematica_id, titulo, url_imagen)
@@ -945,6 +969,7 @@ def update_radiografia(rad_id: int, payload: RadiografiaUpdate):
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+            _ensure_hotspot_schema(cur, conn)
             cur.execute("SELECT id FROM radiografia WHERE id = %s;", (rad_id,))
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="Radiografía no encontrada.")
@@ -997,17 +1022,30 @@ def create_hotspot(rad_id: int, payload: HotspotCreate):
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+            _ensure_hotspot_schema(cur, conn)
             cur.execute("SELECT id FROM radiografia WHERE id = %s;", (rad_id,))
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="Radiografía no encontrada.")
 
+            ancho = payload.ancho if payload.tipo == "area" else 0.0
+            alto = payload.alto if payload.tipo == "area" else 0.0
             cur.execute(
                 """
-                INSERT INTO hotspot (radiografia_id, nombre, descripcion, coord_x, coord_y)
-                VALUES (%s, %s, %s, %s, %s)
-                RETURNING id, nombre, descripcion, coord_x, coord_y;
+                INSERT INTO hotspot (radiografia_id, nombre, descripcion, coord_x, coord_y, tipo, ancho, alto, color)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id, nombre, descripcion, coord_x, coord_y, tipo, ancho, alto, color;
                 """,
-                (rad_id, payload.nombre.strip(), payload.descripcion, payload.coord_x, payload.coord_y),
+                (
+                    rad_id,
+                    payload.nombre.strip(),
+                    payload.descripcion,
+                    payload.coord_x,
+                    payload.coord_y,
+                    payload.tipo,
+                    ancho,
+                    alto,
+                    payload.color,
+                ),
             )
             h = cur.fetchone()
             conn.commit()
@@ -1021,6 +1059,7 @@ def update_hotspot(hotspot_id: int, payload: HotspotUpdate):
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+            _ensure_hotspot_schema(cur, conn)
             cur.execute("SELECT id FROM hotspot WHERE id = %s;", (hotspot_id,))
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="Hotspot no encontrado.")
@@ -1039,6 +1078,18 @@ def update_hotspot(hotspot_id: int, payload: HotspotUpdate):
             if payload.coord_y is not None:
                 fields.append("coord_y = %s")
                 values.append(payload.coord_y)
+            if payload.tipo is not None:
+                fields.append("tipo = %s")
+                values.append(payload.tipo)
+            if payload.ancho is not None:
+                fields.append("ancho = %s")
+                values.append(payload.ancho)
+            if payload.alto is not None:
+                fields.append("alto = %s")
+                values.append(payload.alto)
+            if payload.color is not None:
+                fields.append("color = %s")
+                values.append(payload.color)
 
             if fields:
                 fields.append("actualizado_en = CURRENT_TIMESTAMP")
@@ -1050,7 +1101,7 @@ def update_hotspot(hotspot_id: int, payload: HotspotUpdate):
                 conn.commit()
 
             cur.execute(
-                "SELECT id, nombre, descripcion, coord_x, coord_y FROM hotspot WHERE id = %s;",
+                "SELECT id, nombre, descripcion, coord_x, coord_y, tipo, ancho, alto, color FROM hotspot WHERE id = %s;",
                 (hotspot_id,),
             )
             h = cur.fetchone()

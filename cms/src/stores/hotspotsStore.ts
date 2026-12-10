@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Hotspot, Radiografia } from '@/types';
+import type { Hotspot, HotspotTipo, Radiografia } from '@/types';
 import { apiFetch } from '@/lib/api';
 
 interface HotspotsState {
@@ -28,7 +28,12 @@ interface HotspotsState {
   ) => Promise<Radiografia>;
   deleteRadiografia: (id: string) => Promise<void>;
 
-  addHotspot: (radiografiaId: string, x: number, y: number) => Promise<Hotspot>;
+  addHotspot: (
+    radiografiaId: string,
+    x: number,
+    y: number,
+    options?: { tipo?: HotspotTipo; ancho?: number; alto?: number }
+  ) => Promise<Hotspot>;
   updateHotspot: (
     radiografiaId: string,
     hotspotId: string,
@@ -40,6 +45,14 @@ interface HotspotsState {
     hotspotId: string,
     x: number,
     y: number
+  ) => void;
+  resizeHotspot: (
+    radiografiaId: string,
+    hotspotId: string,
+    x: number,
+    y: number,
+    ancho: number,
+    alto: number
   ) => void;
   commitHotspotPosition: (
     radiografiaId: string,
@@ -109,7 +122,11 @@ export const useHotspotsStore = create<HotspotsState>((set, get) => ({
     }));
   },
 
-  addHotspot: async (radiografiaId, x, y) => {
+  addHotspot: async (radiografiaId, x, y, options) => {
+    const tipo: HotspotTipo = options?.tipo ?? 'punto';
+    const ancho = tipo === 'area' ? Number((options?.ancho ?? 14).toFixed(4)) : 0;
+    const alto = tipo === 'area' ? Number((options?.alto ?? 14).toFixed(4)) : 0;
+
     const hs = await apiFetch<Hotspot>(
       `/api/radiografias/${radiografiaId}/hotspots`,
       {
@@ -119,6 +136,9 @@ export const useHotspotsStore = create<HotspotsState>((set, get) => ({
           descripcion: '',
           coord_x: Number(x.toFixed(4)),
           coord_y: Number(y.toFixed(4)),
+          tipo,
+          ancho,
+          alto,
         }),
       }
     );
@@ -152,6 +172,10 @@ export const useHotspotsStore = create<HotspotsState>((set, get) => ({
     if (data.descripcion !== undefined) payload.descripcion = data.descripcion;
     if (data.x !== undefined) payload.coord_x = Number(data.x.toFixed(4));
     if (data.y !== undefined) payload.coord_y = Number(data.y.toFixed(4));
+    if (data.tipo !== undefined) payload.tipo = data.tipo;
+    if (data.ancho !== undefined) payload.ancho = Number(data.ancho.toFixed(4));
+    if (data.alto !== undefined) payload.alto = Number(data.alto.toFixed(4));
+    if (data.color !== undefined) payload.color = data.color;
 
     if (Object.keys(payload).length > 0) {
       await apiFetch(`/api/hotspots/${hotspotId}`, {
@@ -187,6 +211,20 @@ export const useHotspotsStore = create<HotspotsState>((set, get) => ({
       ),
     })),
 
+  resizeHotspot: (radiografiaId, hotspotId, x, y, ancho, alto) =>
+    set((state) => ({
+      radiografias: state.radiografias.map((r) =>
+        r.id === radiografiaId
+          ? {
+              ...r,
+              hotspots: r.hotspots.map((h) =>
+                h.id === hotspotId ? { ...h, x, y, ancho, alto } : h
+              ),
+            }
+          : r
+      ),
+    })),
+
   commitHotspotPosition: async (radiografiaId, hotspotId) => {
     const rad = get().radiografias.find((r) => r.id === radiografiaId);
     const hs = rad?.hotspots.find((h) => h.id === hotspotId);
@@ -196,6 +234,9 @@ export const useHotspotsStore = create<HotspotsState>((set, get) => ({
       body: JSON.stringify({
         coord_x: Number(hs.x.toFixed(4)),
         coord_y: Number(hs.y.toFixed(4)),
+        tipo: hs.tipo ?? 'punto',
+        ancho: Number((hs.ancho ?? 0).toFixed(4)),
+        alto: Number((hs.alto ?? 0).toFixed(4)),
       }),
     });
   },

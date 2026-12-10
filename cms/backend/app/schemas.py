@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -60,6 +60,10 @@ class HotspotCreate(BaseModel):
     descripcion: Optional[str] = ""
     coord_x: float
     coord_y: float
+    tipo: Literal["punto", "area"] = "punto"
+    ancho: float = Field(default=0.0, ge=0, le=100)
+    alto: float = Field(default=0.0, ge=0, le=100)
+    color: Optional[str] = Field(default=None, max_length=20)
 
 
 class HotspotUpdate(BaseModel):
@@ -67,6 +71,10 @@ class HotspotUpdate(BaseModel):
     descripcion: Optional[str] = None
     coord_x: Optional[float] = None
     coord_y: Optional[float] = None
+    tipo: Optional[Literal["punto", "area"]] = None
+    ancho: Optional[float] = Field(default=None, ge=0, le=100)
+    alto: Optional[float] = Field(default=None, ge=0, le=100)
+    color: Optional[str] = Field(default=None, max_length=20)
 
 
 # --- Videos ---

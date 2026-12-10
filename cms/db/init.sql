@@ -84,6 +84,10 @@ CREATE TABLE IF NOT EXISTS hotspot (
     descripcion TEXT,
     coord_x DECIMAL(8, 4) NOT NULL,
     coord_y DECIMAL(8, 4) NOT NULL,
+    tipo VARCHAR(20) NOT NULL DEFAULT 'punto',
+    ancho DECIMAL(8, 4) NOT NULL DEFAULT 0,
+    alto DECIMAL(8, 4) NOT NULL DEFAULT 0,
+    color VARCHAR(20),
     creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     actualizado_en TIMESTAMP
 );
