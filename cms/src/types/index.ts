@@ -17,10 +17,15 @@ export interface Tematica {
   creadoEn: string;
 }
 
+export type HotspotTipo = 'punto' | 'area';
+
 export interface Hotspot {
   id: string;
-  x: number; // percentage 0-100
-  y: number; // percentage 0-100
+  x: number; // percentage 0-100 (centro si es 'punto', esquina superior izquierda si es 'area')
+  y: number; // percentage 0-100 (centro si es 'punto', esquina superior izquierda si es 'area')
+  tipo?: HotspotTipo; // 'punto' (por defecto) o 'area' (rectángulo)
+  ancho?: number; // percentage 0-100 (solo cuando tipo === 'area')
+  alto?: number; // percentage 0-100 (solo cuando tipo === 'area')
   etiqueta: string;
   descripcion?: string;
   color?: string;
