@@ -12,10 +12,11 @@ ARG MEDIA_URL=http://localhost:3001
 COPY pubspec.yaml ./
 RUN flutter pub get
 
-# Copiar el código y compilar
+# Copiar el código y compilar (sin service worker PWA para evitar caché obsoleta en rebuilds)
 COPY . .
 RUN flutter pub get && \
     flutter build web --release \
+      --pwa-strategy=none \
       --dart-define=API_URL=${API_URL} \
       --dart-define=MEDIA_URL=${MEDIA_URL}
 

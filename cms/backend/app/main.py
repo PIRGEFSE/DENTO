@@ -1147,12 +1147,79 @@ def list_videos():
         conn.close()
 
 
+_usuario_intro_schema_ready = False
+
+
+def _ensure_usuario_intro_schema(cur, conn):
+    """Asegura de forma idempotente la columna intro_visto en usuario."""
+    global _usuario_intro_schema_ready
+    if _usuario_intro_schema_ready:
+        return
+    cur.execute(
+        "ALTER TABLE usuario ADD COLUMN IF NOT EXISTS intro_visto BOOLEAN NOT NULL DEFAULT FALSE;"
+    )
+    conn.commit()
+    _usuario_intro_schema_ready = True
+
+
+@app.get("/api/usuarios/{usuario_id}/intro-visto")
+def get_usuario_intro_visto(usuario_id: int):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            _ensure_usuario_intro_schema(cur, conn)
+            cur.execute("SELECT intro_visto FROM usuario WHERE id = %s;", (usuario_id,))
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+            return {"intro_visto": bool(row["intro_visto"])}
+    finally:
+        conn.close()
+
+
+@app.post("/api/usuarios/{usuario_id}/intro-visto")
+def mark_usuario_intro_visto(usuario_id: int):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            _ensure_usuario_intro_schema(cur, conn)
+            cur.execute(
+                """
+                UPDATE usuario
+                SET intro_visto = TRUE, actualizado_en = CURRENT_TIMESTAMP
+                WHERE id = %s
+                RETURNING id, intro_visto;
+                """,
+                (usuario_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+            conn.commit()
+            return {"id": str(row["id"]), "intro_visto": bool(row["intro_visto"])}
+    finally:
+        conn.close()
+
+
 @app.post("/api/videos", status_code=201)
 def create_video(payload: VideoCreate):
     conn = get_db_connection()
     try:
         tematica_id = None if payload.es_global else payload.tematica_id
         with conn.cursor() as cur:
+            if payload.es_global:
+                cur.execute(
+                    "SELECT id, titulo FROM video WHERE es_global = TRUE LIMIT 1;"
+                )
+                existing_global = cur.fetchone()
+                if existing_global:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            f"Ya existe un video global introductorio ('{existing_global['titulo']}'). "
+                            "Solo puede existir uno; edítalo o elimínalo primero."
+                        ),
+                    )
             cur.execute(
                 """
                 INSERT INTO video (tematica_id, titulo, url, es_global)
@@ -1164,6 +1231,12 @@ def create_video(payload: VideoCreate):
             row = cur.fetchone()
             conn.commit()
             return row
+    except pg_errors.UniqueViolation:
+        conn.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Solo puede existir un único video global introductorio.",
+        )
     except pg_errors.ForeignKeyViolation:
         conn.rollback()
         raise HTTPException(status_code=400, detail="La temática especificada no existe.")
@@ -1182,6 +1255,21 @@ def update_video(video_id: int, payload: VideoUpdate):
                 raise HTTPException(status_code=404, detail="Video no encontrado.")
 
             es_global = payload.es_global if payload.es_global is not None else current["es_global"]
+            if es_global:
+                cur.execute(
+                    "SELECT id, titulo FROM video WHERE es_global = TRUE AND id <> %s LIMIT 1;",
+                    (video_id,),
+                )
+                existing_global = cur.fetchone()
+                if existing_global:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            f"Ya existe un video global introductorio ('{existing_global['titulo']}'). "
+                            "Solo puede existir uno; edítalo o elimínalo primero."
+                        ),
+                    )
+
             fields = []
             values = []
             if payload.titulo is not None:
@@ -1219,6 +1307,12 @@ def update_video(video_id: int, payload: VideoUpdate):
                 (video_id,),
             )
             return cur.fetchone()
+    except pg_errors.UniqueViolation:
+        conn.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Solo puede existir un único video global introductorio.",
+        )
     except pg_errors.ForeignKeyViolation:
         conn.rollback()
         raise HTTPException(status_code=400, detail="La temática especificada no existe.")

@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS usuario (
     email VARCHAR(255) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
+    intro_visto BOOLEAN NOT NULL DEFAULT FALSE,
     creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     actualizado_en TIMESTAMP
 );
@@ -67,6 +68,11 @@ CREATE TABLE IF NOT EXISTS video (
     creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     actualizado_en TIMESTAMP
 );
+
+-- Garantiza que solo pueda existir un único video global introductorio (CU-07)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_video_unico_global
+    ON video (es_global)
+    WHERE es_global = TRUE;
 
 CREATE TABLE IF NOT EXISTS radiografia (
     id SERIAL PRIMARY KEY,
