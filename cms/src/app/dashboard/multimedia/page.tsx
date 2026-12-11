@@ -729,14 +729,35 @@ export default function MultimediaPage() {
                   </p>
                 )}
               </div>
-              <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={videoEsGlobal}
-                  onChange={(e) => setVideoEsGlobal(e.target.checked)}
-                />
-                Video global introductorio (no asociado a una temática)
-              </label>
+              {(() => {
+                const otroVideoGlobal = videos.find(
+                  (v) => v.es_global && v.id !== editingVideo?.id
+                );
+                return (
+                  <div className="space-y-1">
+                    <label
+                      className={`flex items-center gap-2 text-xs ${
+                        otroVideoGlobal
+                          ? 'text-gray-500 cursor-not-allowed'
+                          : 'text-gray-300 cursor-pointer'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={videoEsGlobal}
+                        disabled={Boolean(otroVideoGlobal)}
+                        onChange={(e) => setVideoEsGlobal(e.target.checked)}
+                      />
+                      Video global introductorio (no asociado a una temática)
+                    </label>
+                    {otroVideoGlobal && (
+                      <p className="text-[11px] text-amber-400/90 pl-5">
+                        Ya existe un video introductorio (&quot;{otroVideoGlobal.titulo}&quot;). Solo puede haber uno; edítalo o elimínalo para asignar otro.
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
               {!videoEsGlobal && (
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-widest text-gray-400 mb-1.5">

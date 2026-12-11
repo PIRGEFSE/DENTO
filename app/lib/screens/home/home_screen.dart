@@ -8,9 +8,12 @@ import 'package:provider/provider.dart';
 import 'package:dentomax_app/providers/auth_provider.dart';
 import 'package:dentomax_app/providers/contenido_provider.dart';
 import 'package:dentomax_app/providers/multimedia_provider.dart';
+import 'package:dentomax_app/services/api_service.dart';
+import 'package:dentomax_app/services/storage_service.dart';
 import 'package:dentomax_app/screens/home/home_tab.dart';
 import 'package:dentomax_app/screens/tematicas/tematicas_screen.dart';
 import 'package:dentomax_app/screens/multimedia/multimedia_screen.dart';
+import 'package:dentomax_app/screens/multimedia/intro_video_dialog.dart';
 import 'package:dentomax_app/screens/perfil/perfil_screen.dart';
 
 /// Widget principal de la aplicación tras el login.
@@ -27,6 +30,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late int _selectedIndex;
+  bool _introVerificado = false;
 
   /// Lista de destinos de navegación (label + ícono)
   static const List<_NavDestination> _destinations = [
@@ -66,6 +70,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _selectedIndex = widget.initialIndex;
     // Escucha eventos de ciclo de vida (iOS / Android / Web)
     WidgetsBinding.instance.addObserver(this);
+    // Verifica en el primer ingreso si corresponde mostrar el video introductorio (CU-07)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _verificarVideoIntroductorio();
+    });
+  }
+
+  /// Muestra automáticamente el único video global introductorio solo la primera vez
+  /// que el usuario ingresa a la app; en ingresos posteriores no vuelve a mostrarse.
+  Future<void> _verificarVideoIntroductorio() async {
+    if (_introVerificado || !mounted) return;
+    _introVerificado = true;
+
+    final userId = context.read<AuthProvider>().usuario?.id;
+    if (userId == null || userId.isEmpty) return;
+
+    // 1. Verificar estado local (SharedPreferences)
+    final vistoLocal = await StorageService.instance.getIntroVisto(userId);
+    if (vistoLocal) return;
+
+    // 2. Verificar estado persistido en PostgreSQL/FastAPI (multi-dispositivo/navegador)
+    final vistoRemoto = await ApiService.instance.getIntroVisto(userId);
+    if (vistoRemoto) {
+      await StorageService.instance.saveIntroVisto(userId);
+      return;
+    }
+
+    if (!mounted) return;
+
+    // 3. Cargar videos y buscar el único video global introductorio
+    final multimedia = context.read<MultimediaProvider>();
+    if (multimedia.videos.isEmpty) {
+      await multimedia.cargarVideos();
+    }
+    final videoIntro = multimedia.videoIntroductorio;
+    if (videoIntro == null || !mounted) return;
+
+    // 4. Reproducir en diálogo modal y registrar que ya fue mostrado
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => IntroVideoDialog(video: videoIntro),
+    );
+
+    await StorageService.instance.saveIntroVisto(userId);
+    await ApiService.instance.marcarIntroVisto(userId);
   }
 
   @override

@@ -181,6 +181,31 @@ class ApiService {
     throw Exception('Error al cargar videos (${response.statusCode})');
   }
 
+  /// Consulta en el backend si el usuario ya visualizó el video introductorio (CU-07).
+  Future<bool> getIntroVisto(String usuarioId) async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/usuarios/$usuarioId/intro-visto'),
+              headers: _headers)
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        return data['intro_visto'] == true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /// Registra en el backend que el usuario ya vio/omitió el video introductorio (CU-07).
+  Future<void> marcarIntroVisto(String usuarioId) async {
+    try {
+      await http
+          .post(Uri.parse('$baseUrl/usuarios/$usuarioId/intro-visto'),
+              headers: _headers)
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {}
+  }
+
   Future<List<Map<String, dynamic>>> getEvaluaciones() async {
     final response = await http
         .get(Uri.parse('$baseUrl/evaluaciones'), headers: _headers)

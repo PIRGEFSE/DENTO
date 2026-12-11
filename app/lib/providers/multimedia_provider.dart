@@ -42,11 +42,20 @@ class MultimediaProvider extends ChangeNotifier {
 
   List<VideoEducativo> _videos = [];
   DateTime? _ultimaActualizacion;
+  Future<void>? _cargaEnCurso;
   bool isLoading = false;
   bool isRefreshing = false;
   String? error;
 
   List<VideoEducativo> get videos => _videos;
+
+  /// Devuelve el único video global introductorio configurado en el CMS, si existe.
+  VideoEducativo? get videoIntroductorio {
+    for (final v in _videos) {
+      if (v.esGlobal) return v;
+    }
+    return null;
+  }
 
   bool get _estaVencido =>
       _ultimaActualizacion == null ||
@@ -62,9 +71,17 @@ class MultimediaProvider extends ChangeNotifier {
   }
 
   /// Carga los videos desde FastAPI. Con [silencioso] no bloquea la UI.
-  Future<void> cargarVideos({bool silencioso = false}) async {
-    if (isLoading || isRefreshing) return;
+  /// Si ya existe una carga en curso, espera a que termine para evitar lecturas vacías.
+  Future<void> cargarVideos({bool silencioso = false}) {
+    if (_cargaEnCurso != null) return _cargaEnCurso!;
 
+    _cargaEnCurso = _ejecutarCargaVideos(silencioso: silencioso).whenComplete(() {
+      _cargaEnCurso = null;
+    });
+    return _cargaEnCurso!;
+  }
+
+  Future<void> _ejecutarCargaVideos({bool silencioso = false}) async {
     if (silencioso && _videos.isNotEmpty) {
       isRefreshing = true;
     } else {
