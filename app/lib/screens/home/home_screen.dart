@@ -15,6 +15,7 @@ import 'package:dentomax_app/screens/tematicas/tematicas_screen.dart';
 import 'package:dentomax_app/screens/multimedia/multimedia_screen.dart';
 import 'package:dentomax_app/screens/multimedia/intro_video_dialog.dart';
 import 'package:dentomax_app/screens/perfil/perfil_screen.dart';
+import 'package:dentomax_app/widgets/pwa_install_prompt.dart';
 
 /// Widget principal de la aplicación tras el login.
 /// Gestiona la navegación entre los 4 tabs principales.
@@ -72,7 +73,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     // Verifica en el primer ingreso si corresponde mostrar el video introductorio (CU-07)
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _verificarVideoIntroductorio();
+      _verificarVideoIntroductorio().then((_) {
+        if (mounted) PwaInstallPrompt.ofrecer(context);
+      });
     });
   }
 
